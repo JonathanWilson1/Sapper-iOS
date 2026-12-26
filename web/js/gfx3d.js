@@ -264,7 +264,7 @@ void main(){
   vec2 cell = floor(wp);
   vec4 d = cellAt(cell);
   float T = uT, TP = uT*.55, TL = uT*.3;      // back wall, the face of the timber bracing, the ladder
-  float tHit = 0., wLen = 0., fLen = 0., airLen = 0., wSurf = -1.;
+  float tHit = 0., wLen = 0., fLen = 0., gLen = 0., airLen = 0., wSurf = -1.;
   int kind = 0, axis = 1;
   vec2 dir = vec2(0.,1.), oc = cell;
   vec4 hd = d;
@@ -284,7 +284,7 @@ void main(){
         if ((lad==1 && (ltf.x==1.||ltf.x==2.)) || (lad==2 && (ltf.y==1.||ltf.y==2.))) { kind = 6; tHit = TL; break; }
       }
       float seg = tn - t;
-      if (ct==4) wLen += seg; else if (ct==10) fLen += seg; else airLen += seg;
+      if (ct==4) wLen += seg; else if (ct==10) fLen += seg; else if (ct==23) gLen += seg; else airLen += seg;
       if (tn >= T) break;
       t = tn;
       if (tM.x < tM.y){ cell.x += sg.x; tM.x += tD.x; axis = 0; dir = vec2(sg.x,0.); }
@@ -456,6 +456,13 @@ void main(){
         col += vec3(.28,.4,.44)*top*(.6+.4*sin(wp.x*3.+uTime*3.)) + step(.985, h21(floor(wp*4.)+floor(uTime*5.)))*.1;
         a = max(a, .8);
       }
+    }
+    if (gLen>0.){
+      // gas (minimal: a sickly drifting haze; proper art to come)
+      float ga = 1.-exp(-gLen*.9);
+      float gn = vn(vec2(wp.x*.7+uTime*.25, wp.y*.9-uTime*.12));
+      col = mix(col, vec3(.42,.5,.12)*(.35+.5*gn)*(amb*1.6 + Lm*1.1 + .12), ga*.8);
+      a = a + (1.-a)*ga*.8;
     }
     if (fLen>0.){
       float fa = 1.-exp(-fLen*1.4);
@@ -747,7 +754,7 @@ void main(){
     AT[t] = SOLID[t] ? 0.6 : 0.885;
   }
   // what a ray passes through: air, water, fire, and the cells machines stand in (those are drawn as models)
-  for (const t of [E, WATER, FIRE, HQ, PUMP, MG, LAMP, DRILL, ROOM]) OPEN[t] = 1;
+  for (const t of [E, WATER, FIRE, GAS, HQ, PUMP, MG, LAMP, DRILL, ROOM]) OPEN[t] = 1;
   AT[WATER] = 0.82;
   AT[HQ] = AT[ROOM] = AT[LAMP] = AT[PUMP] = AT[MG] = AT[DRILL] = 0.885;
   AT[TIMBER] = 0.72;

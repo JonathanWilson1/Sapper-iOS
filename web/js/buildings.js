@@ -116,7 +116,14 @@ function updateGens() {
           k: 'spark',
         });
     } else if (gn.cool > 0) gn.cool--;
-    gn.acc += genEff(gn) / 60;
+    if (tick % 30 === 0) {
+      // a dynamo needs air: gas round it chokes the output (it does no damage)
+      let gasN = 0;
+      for (let y = gn.y - 1; y <= gn.y + gn.h; y++)
+        for (let x = gn.x - 1; x <= gn.x + gn.w; x++) if (inB(x, y) && g[y * W + x] === GAS) gasN++;
+      gn.choked = gasN > 5;
+    }
+    gn.acc += (genEff(gn) * (gn.choked ? 0.5 : 1)) / 60;
     if (gn.acc >= 1) {
       gn.acc -= 1;
       gold += 1;
@@ -155,12 +162,14 @@ function destroyGen(gn) {
   }
 }
 
-// ---------- ore: worth ◆4 near the surface rising to ◆10 deep down, with the odd big nugget
+// ---------- ore: worth more with every stratum you go down (◆5 topsoil, 8 clay, 12 marl, 17 Old Front, 24 in the Glow), with the odd big nugget
+const ORE_TIER = [5, 8, 12, 17, 24];
 function mineOre(x, y) {
-  const d = Math.max(0, y - surfOrig[x]);
-  let v = Math.round(5 + 10 * Math.min(1, d / 250));
+  let v = Math.round(tierLerp(ORE_TIER, tierAt(y)));
   if (roomNear('mine', x, y, 30)) v = Math.round(v * 1.5);
   if (perks.rich) v = Math.round(v * 1.4);
+  if (perks.lode && tierAt(y) > 3.5) v *= 2; // MOTHER LODE
+  if (setBonus('ore')) v += 3; // PAY DIRT
   if (rand() < (perks.lucky ? 0.12 : 0.03)) {
     v = 40;
     popup(x, y, 'NUGGET +40');
@@ -176,6 +185,9 @@ function mineOre(x, y) {
 const DRILL_STEP = 20,
   DRILL_COST = 10,
   DRILL_W = 6;
+// each stratum blunts the bit more than the last; DRILL BITS win the speed back. Nothing is ever impossible, only slow.
+const DRILL_TIER = [1, 2, 6, 16, 36];
+const drillPace = y => tierLerp(DRILL_TIER, tierAt(y)) / (1 + 0.75 * up.drill);
 function drillAt(w) {
   return drills.find(d => w.x >= d.x - 1.5 && w.x < d.x + DRILL_W + 1.5 && w.y >= d.y - 4 && w.y < d.y + 5.5);
 }
@@ -236,13 +248,18 @@ function learn(k) {
   }
 }
 function pressDrill(d) {
+  if (d.y + 5 >= H || [...Array(DRILL_W).keys()].some(c => g[(d.y + 4) * W + d.x + c] === BED)) {
+    toast('The drill is on bedrock — it can go no deeper');
+    sfx.deny();
+    return;
+  }
   if (gold < DRILL_COST) {
     toast('Not enough gold to run the drill');
     sfx.deny();
     return;
   }
   gold -= DRILL_COST;
-  d.rem += DRILL_STEP + 10 * up.drill;
+  d.rem += DRILL_STEP + 5 * up.drill;
   game.drillTaps++;
   learn('drill');
   sfx.thunk();
@@ -279,7 +296,13 @@ function updateDrills() {
       continue;
     }
     d.spin = (d.spin || 0) + 1;
-    if (++d.work < (hard ? 10 - 3 * up.drill : Math.max(1, 3 - up.drill))) continue;
+    const pace = drillPace(by);
+    if (pace > 2.2 && state === 'play' && tick % 90 === 0 && game.blunt !== Math.round(tierAt(by))) {
+      game.blunt = Math.round(tierAt(by));
+      toast(`The bit is blunt against ${stratumName(by)} — better DRILL BITS (UPGRADE) bite deeper`);
+    }
+    d.slow = pace > 2.2;
+    if (++d.work < (hard ? 10 : 3) * pace) continue;
     d.work = 0;
     for (let c = 0; c < DRILL_W; c++) {
       const i = by * W + d.x + c;
@@ -343,14 +366,15 @@ function updateDrills() {
 }
 
 // ---------- upgrades
-const up = { atk: 0, shovel: 0, drill: 0, gen: 0, armour: 0, mg: 0, pump: 0 };
+const up = { atk: 0, shovel: 0, drill: 0, gen: 0, armour: 0, mg: 0, pump: 0, masks: 0 };
 const UPGRADES = [
   { id: 'shovel', name: 'SHARPER SHOVELS', desc: 'Your miners dig 40% faster', costs: [60, 140, 260] },
-  { id: 'drill', name: 'DRILL BITS', desc: '+10 depth per tap, bores faster', costs: [80, 180] },
+  { id: 'drill', name: 'DRILL BITS', desc: 'Bites through harder strata — each level opens up the next layer down', costs: [80, 200, 420, 700] },
   { id: 'gen', name: 'TUNED DYNAMOS', desc: 'All generators +25% output', costs: [120, 240, 400] },
   { id: 'armour', name: 'STEEL PLATING', desc: 'Generators +40 strength, fully repaired', costs: [120, 260] },
   { id: 'mg', name: 'BELT FEED', desc: 'MG nests fire twice as fast', costs: [100] },
-  { id: 'pump', name: 'BIG PUMPS', desc: 'Pumps drain twice as fast, further', costs: [80] },
+  { id: 'pump', name: 'BIG PUMPS', desc: 'Pumps drain water and vent gas twice as fast, further', costs: [80] },
+  { id: 'masks', name: 'GAS MASKS', desc: 'Gas no longer hurts your miners', costs: [140] },
   {
     id: 'atk',
     name: 'WAR FOOTING',
@@ -408,7 +432,7 @@ const BAY_W = GEN_W + 4,
   BAY_H = GEN_H + 5; // every building sits in the same timber bay
 const ROOMDEFS = [
   { id: 'gen', name: 'GENERATOR', desc: 'Earns ◆. Keep 30+ cells apart; shallow pays most', cost: 100 },
-  { id: 'pump', name: 'PUMP', desc: 'Drains floodwater nearby', cost: 40 },
+  { id: 'pump', name: 'PUMP', desc: 'Drains water, vents gas nearby', cost: 40 },
   { id: 'miners', name: "MINERS' HUT", desc: '6 more miners to dig what you mark', cost: 100 },
   {
     id: 'hospital',
@@ -451,6 +475,15 @@ function chooseRoom(id) {
 const roomNear = (kind, x, y, r) =>
   rooms.some(o => o.kind === kind && Math.hypot(o.x + o.w / 2 - x, o.y + o.h / 2 - y) < r);
 function updateRooms() {
+  // every hut gone and nothing on the way: the next one is on the house, so a bad shell can't end your digging for good
+  if (state === 'play' && tick % 60 === 0 && !game.hutFree && !rooms.some(r => r.kind === 'miners') && !sites.some(s => s.id === 'miners')) {
+    game.noHut = (game.noHut || 0) + 1;
+    if (game.noHut >= 12 && ITEM.miners.cost > 0) {
+      game.hutFree = ITEM.miners.cost;
+      ITEM.miners.cost = 0;
+      banner('RELIEF CREW ON THE WAY', "YOUR NEXT MINERS' HUT IS FREE — ROOM → MINERS' HUT");
+    }
+  } else if (tick % 60 === 0) game.noHut = 0;
   for (let k = rooms.length - 1; k >= 0; k--) {
     const r = rooms[k];
     if (g[idx(r.x, r.y)] !== ROOM) {
@@ -751,7 +784,7 @@ function commitStructure(id, cells) {
     if (c[2] === E) continue;
     if (c[2] === PROPBG) {
       if (!SOLID[t]) prop[i] = 1;
-    } else if (t === E || t === WATER || t === FIRE || t === RUBBLE || t === SAND) setCell(c[0], c[1], c[2]);
+    } else if (t === E || t === WATER || t === FIRE || t === RUBBLE || t === SAND || t === GAS) setCell(c[0], c[1], c[2]);
   }
   const c = cells[0],
     it = ITEM[id];
@@ -922,7 +955,10 @@ function place(id, cx, cy, freeOfCharge) {
     } // the footprint is dug out first
     connectSite(sites[sites.length - 1]);
     for (const c of cells) if (c[1] <= y0 + 1 || c[0] === x0 || c[0] === x1) prop[idx(c[0], c[1])] = 1; // temporary shoring: holds the roof while it's dug out
-    it.cost += id === 'gen' ? 30 : id === 'pump' ? 0 : id === 'listen' ? 20 : 40;
+    if (id === 'miners' && game.hutFree) {
+      it.cost = game.hutFree; // the relief hut was free; the next one costs what it would have
+      game.hutFree = 0;
+    } else it.cost += id === 'gen' ? 30 : id === 'pump' ? 0 : id === 'listen' ? 20 : 40;
     toast(
       cells.some(c => SOLID[g[idx(c[0], c[1])]])
         ? `${it.name}: miners will dig out the site, then build it`

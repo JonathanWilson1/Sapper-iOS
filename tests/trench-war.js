@@ -200,6 +200,18 @@ const check = (name, ok, extra = '') => { if (!ok) fails++; console.log((ok ? 'P
   await c.waitForTimeout(1500);
   const relayedAtk = await c.evaluate(() => window.__atk);
   check('untrusted: the host relays only a gun\'s worth of attack messages', relayedAtk >= 1 && relayedAtk <= 6, `${relayedAtk} of 41 relayed`);
+  // 5. mines are free (earned by blowing a sap), so a peer gets only as many as there are saps: 2 per rival, re-sends not double-counted
+  const mines = await host.evaluate(id => { net.inbox.length = 0; const cn = net.conns.find(x => x.pid === id), p = net.players[id]; p.mineGot = null; p.atkSeen = null; const acks = []; const real = cn.send.bind(cn); cn.send = m => { if (m && m.t === 'ack') acks.push(m.n); real(m); };
+    const h0 = game.hitsTaken || 0; const send = n => { p.atkLim = null; p.relayLim = null; net.inboxAt = 0; onNet({ t: 'attack', to: net.myId, kind: 'mine', lv: 0, n }, cn); };
+    for (let i = 0; i < 10; i++) send(800000 + i); send(800000); send(0); cn.send = real;
+    return { landed: (game.hitsTaken || 0) - h0, acks: acks.length, distinct: new Set(acks).size }; }, daveId);
+  check('untrusted: a peer cannot send more mines than there are saps', mines.landed === 2 && mines.distinct === 2 && mines.acks === 3, JSON.stringify(mines));
+  await c.evaluate(() => { window.__mine = 0; net.conns[0].on('data', m => { if (m && m.t === 'attack' && m.kind === 'mine' && m.n >= 810000) window.__mine++; }); });
+  await host.evaluate(id => { const p = net.players[id]; p.mineRelay = null; p.relayLim = null; }, daveId);
+  await a.evaluate(mike => { for (let i = 0; i < 4; i++) net.conns[0].send({ t: 'attack', from: net.myId, to: mike, kind: 'mine', lv: 0, n: 810000 + i }); }, mikeId);
+  await c.waitForTimeout(1200);
+  const relayedMines = await c.evaluate(() => window.__mine);
+  check('untrusted: the host passes on no more mines than there are saps', relayedMines === 2, `${relayedMines} of 4 relayed`);
   await tickAll(14); // let everyone resync after the junk snapshots
   check('untrusted: the war carries on normally afterwards', await a.evaluate(id => net.players[id].sn > 0 && net.players[id].sn < 100000, hostId) && errs.length === 0);
 

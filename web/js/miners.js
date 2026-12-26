@@ -76,6 +76,8 @@ function digCell(i) {
     }
 }
 const DIGGERS_PER_HUT = 6;
+const DIG_TIER = [1, 1.2, 1.5, 1.9, 2.4]; // the ground gets stiffer by the stratum
+const gasProof = () => !!(up.masks || perks.masks);
 let diggers = [];
 const walkable = i => {
   const t = g[i];
@@ -349,6 +351,7 @@ function updateDiggers() {
       }
     }
   const speed = (1 + 0.4 * up.shovel) * (perks.crew ? 1.3 : 1);
+  const stride = setBonus('dig') ? 3 : 5; // TUNNEL RATS: they know these galleries blind
   let idle = 0;
   for (let k = diggers.length - 1; k >= 0; k--) {
     const d = diggers[k],
@@ -406,6 +409,14 @@ function updateDiggers() {
       } else d.hp -= 0.02;
     }
     if (g[i] === WATER) d.hp -= 0.004; // drowning
+    if (g[i] === GAS && !gasProof()) {
+      d.hp -= 0.012;
+      if (state === 'play' && game.t - (game.gasWarn || -99) > 20) {
+        game.gasWarn = game.t;
+        toast(pumps.length ? 'GAS in the workings! Your miners are choking — a PUMP nearby vents it' : 'GAS in the workings! Build a PUMP (ROOM) to vent it, or buy GAS MASKS');
+        haptic('medium');
+      }
+    }
     if (g[i] === FIRE) d.hp -= 0.03;
     if (d.hp <= 0) {
       // knocked down, not dead: they lie there until a medic comes
@@ -475,7 +486,7 @@ function updateDiggers() {
     }
     if (d.path.length) {
       // walk (and climb) toward the job
-      if (++d.work >= 5) {
+      if (++d.work >= stride) {
         d.work = 0;
         const n = d.path.shift();
         if (!walkable(n)) {
@@ -508,7 +519,7 @@ function updateDiggers() {
     d.digging = true;
     d.dir = d.target % W >= d.x ? 1 : -1;
     d.work += speed;
-    if (d.work >= DIGT[g[d.target]] * 4) {
+    if (d.work >= DIGT[g[d.target]] * 4 * tierLerp(DIG_TIER, tierAt((d.target / W) | 0))) {
       d.work = 0;
       const t = d.target;
       claimed.delete(t);

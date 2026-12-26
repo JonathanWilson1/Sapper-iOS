@@ -52,7 +52,7 @@ int flagsAt(vec2 c){
   c.x = clamp(c.x, 0., W-1.);
   return int(texelFetch(uData, ivec2(c), 0).b*255.+.5);
 }
-bool sol(int t){ return !(t==0||t==4||t==10||t==16); }
+bool sol(int t){ return !(t==0||t==4||t==10||t==16||t==23); }
 bool soft(int t){ return t==1||t==2||t==3||t==8||t==9||t==15; }
 
 // the earth changes as you go down: topsoil, red clay, blue marl, the black layer of the last war, then the Glow
