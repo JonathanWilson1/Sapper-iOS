@@ -1,10 +1,11 @@
 // SAPPER — gfx.js
-// The WebGL renderer: textured materials, flood-fill lighting, an animated sky, bloom and blast shockwaves.
+// `gfx` is whichever renderer is drawing: the Three.js 3D cutaway (gfx3d.js) when it started, otherwise the flat WebGL
+// renderer in this file (textured materials, flood-fill lighting, an animated sky, bloom, blast shockwaves; also ?gl2d).
 // render.js calls gfx.render() when gfx.ok; without WebGL2 the old canvas renderer in render.js is used instead.
 // Loaded as a plain <script> in the order listed in index.html; all files share one global scope.
 'use strict';
 
-const gfx = (function () {
+const gfx = gfx3d.ok ? gfx3d : (function () {
   const glcv = document.getElementById('gl');
   const G = { ok: false, canvas: glcv, lost: false };
   if (!glcv) return G;
@@ -51,7 +52,7 @@ int flagsAt(vec2 c){
   c.x = clamp(c.x, 0., W-1.);
   return int(texelFetch(uData, ivec2(c), 0).b*255.+.5);
 }
-bool sol(int t){ return !(t==0||t==4||t==10||t==16); }
+bool sol(int t){ return !(t==0||t==4||t==10||t==16||t==23); }
 bool soft(int t){ return t==1||t==2||t==3||t==8||t==9||t==15; }
 
 // the earth changes as you go down: topsoil, red clay, blue marl, the black layer of the last war, then the Glow

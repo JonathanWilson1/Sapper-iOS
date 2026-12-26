@@ -1,9 +1,9 @@
 // SAPPER — main.js
-// Title art, the main loop, the test hook and start-up.
+// The main loop, the test hook and start-up.
 // Loaded as a plain <script> in the order listed in index.html; all files share one global scope.
 'use strict';
 
-// ---------- title art: pixel text, rusted
+// ---------- pixel title: kept off-screen for the share card and GIF (the menu logo is the SVG in index.html)
 (function drawTitle() {
   const t = $('title'),
     sc = document.createElement('canvas');
@@ -103,10 +103,8 @@ function frameBody(now) {
   if (state === 'menu') {
     const g0 = gens[0] || { x: W / 2, y: 80, w: 0 };
     cam.x = Math.max(0, g0.x + g0.w / 2 - cv.width / scale / 2);
-    const tgt = Math.max(
-      -10,
-      (g0.y + 20 - viewRows() * 0.55) * (0.5 - 0.5 * Math.cos((tick - demoStart) / 700))
-    );
+    // hold the bunker in the clear window between the name and the buttons, with a slow drift
+    const tgt = Math.max(-26, g0.y - viewRows() * (0.36 + 0.03 * Math.cos((tick - demoStart) / 700)));
     cam.y += (tgt - cam.y) * 0.02;
   } else if (state === 'play' && pointers.size === 0) {
     cam.y += cam.vy;

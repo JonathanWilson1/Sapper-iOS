@@ -158,9 +158,9 @@ function gameOver() {
     if (net.view !== 'me') setView('me');
   }
   haptic(game.won ? 'heavy' : 'error');
-  $('overTitle').textContent = game.won ? 'VICTORY — THE GUNS ARE SILENT' : 'THE LINE HAS FALLEN';
-  $('banner').style.opacity = 0;
-  $('toast').style.opacity = 0;
+  $('overTitle').innerHTML = game.won ? 'VICTORY<small>THE GUNS ARE SILENT</small>' : 'THE LINE<br>HAS FALLEN';
+  $('over').classList.toggle('won', !!game.won);
+  hideNotes();
   show('tut', false);
   tut.on = false;
   const t = Math.floor(game.t),
@@ -172,6 +172,7 @@ function gameOver() {
     bestScore = Math.max(+(localStorage.getItem(bk) || 0), sc),
     isBest = sc >= bestScore && sc > 0;
   localStorage.setItem(bk, bestScore);
+  localStorage.setItem('sapper.last', sc); // shown on the title screen's service record
   setTimeout(() => {
     const snap = document.createElement('canvas');
     snap.width = cv.width;
@@ -179,15 +180,37 @@ function gameOver() {
     grabScreen(snap.getContext('2d'));
     state = 'over';
     sfx.rain(false);
+    const tile = (v, label) => `<div class="st"><b>${v}</b><span>${label}</span></div>`;
     $('overStats').innerHTML =
-      (game.daily ? `<p><em>DAILY CHALLENGE · ${todayLabel()}</em></p>` : '') +
-      `<div class="bigscore">${sc.toLocaleString()}</div><p>${isBest ? '<em>NEW BEST' + (game.daily ? ' TODAY' : ' SCORE') + '</em>' : 'BEST ' + (game.daily ? 'TODAY ' : '') + bestScore.toLocaleString()}</p>` +
-      (game.won ? `<p><em>WON IN ${fmtT(t)}</em></p>` : '') +
-      `<p>HELD FOR <em>${fmtT(t)}</em> · DEPTH <em>${game.deep}</em></p><p><em>${game.bat}</em>/4 BATTERIES · <em>${game.relics}</em> RELICS</p><p><em>${game.meteors}</em> METEOR STRIKES · <em>${game.raids}</em> RAIDS · <em>${game.barrages}</em> BARRAGES</p><p><em>${game.kills}</em> RAIDERS STOPPED · <em>◆${game.mined.toLocaleString()}</em> MINED</p>`;
-    $('overStats').innerHTML += awardXP(sc);
+      (game.daily ? `<div class="daytag">DAILY CHALLENGE · ${todayLabel()}</div>` : '') +
+      `<div class="scorehead"><span>SCORE</span><div class="bigscore" id="overScore">0</div>` +
+      `<div class="bestline${isBest ? ' new' : ''}">${isBest ? 'NEW BEST' + (game.daily ? ' TODAY' : '') : 'BEST ' + (game.daily ? 'TODAY ' : '') + bestScore.toLocaleString()}</div></div>` +
+      `<div class="stgrid">` +
+      tile(fmtT(t), game.won ? 'WON IN' : 'HELD') +
+      tile(game.deep, 'DEPTH') +
+      tile(`${game.bat}/4`, 'BATTERIES') +
+      tile(game.pushes || 0, 'PUSHES') +
+      tile(game.events, 'WAVES') +
+      tile(game.kills, 'RAIDERS') +
+      tile(game.raids + game.barrages + game.meteors, 'ATTACKS') +
+      tile(game.cmBlown || 0, 'CAVE-INS') +
+      tile('◆' + game.mined.toLocaleString(), 'MINED') +
+      tile(game.relics, 'RELICS') +
+      tile(game.sets || 0, 'SETS') +
+      tile(game.vented ? Math.round(game.vented / 10) * 10 : 0, 'GAS VENTED') +
+      `</div>` +
+      awardXP(sc);
+    $('over').firstElementChild.scrollTop = 0;
+    tickNumber($('overScore'), sc, 1100);
+    // let the bar be drawn where it started, then send it to where it ends
+    setTimeout(() => {
+      const xb = $('overXp');
+      if (xb) xb.style.transform = `scaleX(${xb.dataset.to})`;
+    }, 700);
     updateBest();
     buildShareCard(snap, sc, t);
     buildShareGif(sc, t);
+    gameOver.shownAt = performance.now();
     show('over', true);
     show('tray', false);
     show('hud', false);

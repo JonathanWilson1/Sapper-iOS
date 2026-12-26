@@ -60,6 +60,10 @@ function startTutorialStep() {
   tut.t0 = game.t;
   if (st.start) st.start();
   $('tutStep').textContent = `BOOT CAMP ${tut.i + 1}/${TUT.length}`;
+  $('tut').style.setProperty('--p', (tut.i + 1) / TUT.length);
+  $('tut').classList.remove('step');
+  void $('tut').offsetWidth;
+  $('tut').classList.add('step');
   $('tutText').innerHTML = st.text;
 }
 function updateTutorial() {
@@ -87,6 +91,7 @@ function endTutorial(done) {
   }
   game.nextEvent = game.t + 40;
   game.harassAt = game.t + 60;
+  game.pushAt = game.t + PUSH_EVERY;
   game.tOffset = game.t;
 }
 
@@ -94,17 +99,28 @@ function endTutorial(done) {
 function schedule(delay, fn) {
   timers.push({ at: game.t + delay, fn });
 }
+// Banners come in three coats of paint: red for danger, brass for good news, plain stencil for orders.
+const BANNER_BAD =
+  /INBOUND|HEAVY GUNS|RAID|METEOR|BUSTER|TUNNELLER|MINE PLANTED|LAST GENERATOR|SENT |TREMOR|STORM|SOMETHING IN THE SKY|WINS THE WAR|BREACH|GAS!|BIG PUSH|COUNTER-MINE|THEY HEAR/;
+const BANNER_GOOD = /^DEPTH |SILENCED|SILENT|RELIC|COMPLETE|DELIVERED|YOU WIN|REPULSED|RELIEF|SAP BLOWN/;
 function banner(title, sub) {
   const b = document.getElementById('banner');
-  b.textContent = title;
+  const kind = BANNER_BAD.test(title) ? 'bad' : BANNER_GOOD.test(title) || PERKS.some(p => p.name === title) ? 'good' : 'plain';
+  b.textContent = '';
+  const tt = document.createElement('b');
+  tt.textContent = title;
+  b.append(tt);
   if (sub) {
     const sm = document.createElement('small');
     sm.textContent = sub;
     b.append(sm);
   }
-  b.style.opacity = 1;
+  b.style.opacity = '';
+  b.className = '';
+  void b.offsetWidth; // restart the drop-in
+  b.className = kind + ' show';
   clearTimeout(banner.t);
-  banner.t = setTimeout(() => (b.style.opacity = 0), 2800);
+  banner.t = setTimeout(() => b.classList.remove('show'), 3000);
 }
 // shells only land over the player's works: columns weighted by structures and dug-out space beneath them
 let colW = null,
@@ -114,10 +130,14 @@ function columnWeights() {
   const raw = new Float32Array(W);
   for (let x = 0; x < W; x++) {
     let n = 0;
+    // the gunners range on what they can make out from above: generators and rooms at any depth, but shafts,
+    // galleries and timbering only in the first 70 rows. Going deep must never be what draws the shells.
+    const seen = surfOrig[x] + 70;
     for (let y = SKY; y < H; y++) {
       const i = y * W + x,
         t = g[i];
       if (t === HQ || t === ROOM) n += 3;
+      else if (y > seen) continue;
       else if (t === CONC || t === TIMBER || t === PUMP || t === MG || t === DRILL || t === LAMP || prop[i])
         n += 1;
       else if (t === E && y > surfOrig[x] + 2) n += 0.5;
@@ -240,6 +260,21 @@ const EVENTS = [
     },
   },
   {
+    id: 'gas',
+    w: 1.5,
+    after: 170,
+    run() {
+      banner('GAS! GAS! GAS!', 'IT SINKS INTO YOUR WORKINGS · PUMPS VENT IT');
+      game.gasAttacks = (game.gasAttacks || 0) + 1;
+      const n = 3 + Math.round(game.intensity);
+      for (let k = 0; k < n; k++)
+        schedule(2 + rand() * 5, () => {
+          const s = spawnShell('gas', pickX());
+          s.pen = 0;
+        });
+    },
+  },
+  {
     id: 'meteor',
     w: 1,
     after: 240,
@@ -249,6 +284,42 @@ const EVENTS = [
     },
   },
 ];
+// ---------- the set piece: every two and a half minutes they throw everything at once. You get a warning to brace,
+// and a lull afterwards to dig, rebuild and go deeper. It takes the place of the ordinary waves either side of it.
+const PUSH_EVERY = 150,
+  PUSH_WARN = 12;
+function bigPush() {
+  const k = (game.pushes = (game.pushes || 0) + 1),
+    it = game.intensity;
+  banner(k > 1 ? `THE BIG PUSH — No. ${k}` : 'THE BIG PUSH', 'HOLD THE LINE');
+  haptic('heavy');
+  game.barrages++;
+  game.raids++;
+  const n = 7 + Math.round(it * 3);
+  for (let j = 0; j < n; j++) schedule(1 + rand() * 9, () => spawnShell(rand() < 0.25 ? 'howitzer' : 'light', pickX()));
+  const m = 2 + Math.round(it * 1.6);
+  for (let j = 0; j < m; j++) schedule(3 + j * 1.2, () => spawnSoldier(j % 2 ? -1 : 1));
+  if (k >= 2) for (let j = 0; j < k - 1 && j < 4; j++) schedule(5 + j * 1.8, () => spawnShell('heavy', pickX()));
+  if (k >= 3)
+    for (let j = 0; j < 3; j++)
+      schedule(6 + j, () => {
+        const s = spawnShell('gas', pickX());
+        s.pen = 0;
+      });
+  maybeBuster();
+  // then the guns draw breath
+  game.nextEvent = game.t + 36;
+  game.harassAt = game.t + 22;
+  game.pushAt = game.t + PUSH_EVERY;
+  game.pushWarned = false;
+  schedule(17, () => {
+    if (state !== 'play' || !gens.length) return;
+    const pay = 30 + 20 * k;
+    gold += pay;
+    banner('PUSH REPULSED', `+◆${pay} · THE GUNS DRAW BREATH — DIG`);
+    sfx.coin();
+  });
+}
 function tremor() {
   shake = 16;
   sfx.boom(14, 0.6);
@@ -288,6 +359,14 @@ function updateDirector() {
       game.t +
       Math.max(1.3, 6.5 - game.t / 45) * (0.6 + drand() * 0.8) * (game.war ? 1.6 : 1) * (perks.flak ? 1.5 : 1) * (1 + 0.2 * (game.bat || 0));
   }
+  if (game.pushAt && game.t >= game.pushAt - PUSH_WARN && !game.pushWarned) {
+    game.pushWarned = true;
+    banner('THE BIG PUSH IS COMING', `EVERYTHING THEY HAVE — ${PUSH_WARN} SECONDS`);
+    haptic('medium');
+    sfx.whistle(true);
+    game.nextEvent = Math.max(game.nextEvent, game.pushAt + 1); // nothing else until it lands
+  }
+  if (game.pushAt && game.t >= game.pushAt) bigPush();
   if (game.t >= game.nextEvent) {
     const pool = EVENTS.filter(e => game.t >= e.after);
     let tw = pool.reduce((a, e) => a + e.w, 0),

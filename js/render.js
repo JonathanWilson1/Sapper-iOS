@@ -9,20 +9,82 @@ const cv = document.getElementById('c');
 let ctx = cv.getContext('2d'); // gfx.js points this at its entity canvas while the lit sprites are drawn
 // world-space text, queued while sprites are drawn and painted afterwards on the top canvas so it stays crisp and unlit
 const labels = [];
-function wlabel(t, x, y, col, cells, minPx, shadow) {
-  if (t) labels.push([t, x, y, col, cells, minPx, shadow]);
+// World labels: small chips pinned above things ("TAP ⚡", "DRILL ◆10", "ENEMY BATTERY"). kind: '' | 'cost' | 'poor' | 'enemy' | 'hot'
+function wlabel(t, x, y, col, cells, minPx, shadow, kind) {
+  if (t) labels.push([String(t).toUpperCase(), x, y, col, kind || '']);
 }
+const WL_FONT = "'DIN Condensed','Avenir Next Condensed',sans-serif-condensed,Impact,sans-serif";
 function flushLabels(s) {
-  ctx.textAlign = 'center';
+  if (!labels.length) return;
+  const d = dpr,
+    h = 19 * d,
+    pad = 6 * d,
+    placed = [];
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.font = `bold ${15 * d}px ${WL_FONT}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  // keep clear of the HUD strip, and of the tutorial card when it is up
+  const top = 148 * d,
+    tut = document.getElementById('tut'),
+    card = tut && !tut.hidden ? tut.getBoundingClientRect() : null,
+    cvr = card ? cv.getBoundingClientRect() : null;
+  const hits = (x, y, w, r) => x < r[0] + r[2] + 3 * d && x + w + 3 * d > r[0] && y < r[1] + r[3] + 3 * d && y + h + 3 * d > r[1];
+  // the enemy and anything counting down get first pick of the space
+  labels.sort((a, b) => (b[4] === 'enemy' || b[4] === 'hot' ? 1 : 0) - (a[4] === 'enemy' || a[4] === 'hot' ? 1 : 0));
   for (const l of labels) {
-    ctx.font = `bold ${Math.round(Math.max(l[5] * dpr, s * l[4]))}px ui-monospace,Menlo,monospace`;
-    if (l[6]) {
-      ctx.fillStyle = '#000a';
-      ctx.fillText(l[0], l[1] * s + 1, l[2] * s + 1);
+    const ax = (l[1] - cam.x) * s,
+      ay = (l[2] - cam.y) * s;
+    if (ax < -40 * d || ax > cv.width + 40 * d || ay < top + h || ay > cv.height + h) continue; // the thing itself is off screen or under the HUD
+    // text in up to two runs: the words, then a price
+    const cut = l[0].indexOf('◆'),
+      t1 = cut > 0 ? l[0].slice(0, cut) : l[0],
+      t2 = cut > 0 ? l[0].slice(cut) : '',
+      w1 = ctx.measureText(t1).width,
+      w = w1 + (t2 ? ctx.measureText(t2).width : 0) + pad * 2;
+    let x = Math.max(4 * d, Math.min(cv.width - w - 4 * d, ax - w / 2)),
+      y = Math.max(top, ay - 6 * d - h);
+    if (card) {
+      const r = [(card.left - cvr.left) * d, (card.top - cvr.top) * d, card.width * d, card.height * d];
+      if (hits(x, y, w, r)) y = r[1] - h - 6 * d;
+      if (y < top) continue;
     }
-    ctx.fillStyle = l[3];
-    ctx.fillText(l[0], l[1] * s, l[2] * s);
+    let ok = true;
+    for (let tries = 0; tries < 4; tries++) {
+      ok = !placed.some(r => hits(x, y, w, r));
+      if (ok) break;
+      y -= h + 4 * d;
+    }
+    if (!ok || y < top) continue;
+    placed.push([x, y, w, h]);
+    const enemy = l[4] === 'enemy' || l[4] === 'hot';
+    ctx.fillStyle = '#0c0c0ab8';
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, 3 * d);
+    else ctx.rect(x, y, w, h);
+    ctx.fill();
+    // a notch pointing at the thing, when the chip is still sitting over it
+    const nx = Math.max(x + 6 * d, Math.min(x + w - 6 * d, ax));
+    if (Math.abs(y + h + 6 * d - ay) < 2 * d) {
+      ctx.beginPath();
+      ctx.moveTo(nx - 4 * d, y + h);
+      ctx.lineTo(nx + 4 * d, y + h);
+      ctx.lineTo(nx, y + h + 4 * d);
+      ctx.fill();
+    }
+    ctx.strokeStyle = enemy ? '#de5a4088' : '#ffffff14';
+    ctx.lineWidth = d;
+    ctx.strokeRect(x + d / 2, y + d / 2, w - d, h - d);
+    const ty = y + h / 2 + 1.5 * d;
+    ctx.fillStyle = l[4] === 'poor' ? '#9a917c' : l[4] === 'hot' ? l[3] : enemy ? '#ff8d72' : l[4] === 'dim' ? '#9a917c' : l[4] === 'on' ? l[3] : '#f1e6c8';
+    ctx.fillText(t1, x + pad, ty);
+    if (t2) {
+      ctx.fillStyle = l[4] === 'poor' ? '#9a917c' : '#f0cf6a';
+      ctx.fillText(t2, x + pad + w1, ty);
+    }
   }
+  ctx.restore();
   labels.length = 0;
 }
 // a picture of the whole screen (world + overlays), for the share card
@@ -339,6 +401,55 @@ function earthWall(x0, y0, w, h, hurt) {
       ctx.fillRect(x * scale, y * scale, Math.ceil(scale), Math.ceil(scale));
     }
 }
+// What the sprites do besides drawing: labels, exhaust smoke, the room crews pacing. Every renderer calls these once per
+// thing per frame, so the game behaves the same whichever one is drawing.
+function genExtras(gn) {
+  const { x, y, w } = gn;
+  if (state === 'play' && !capThis)
+    wlabel(
+      gn.oc ? `⚡ ${Math.ceil(gn.oc / 60)}s` : gn.cool ? `${Math.ceil(gn.cool / 60)}s` : learned.oc ? '⚡' : 'TAP ⚡', // once you've used it, just the bolt
+      x + w / 2,
+      y - 1,
+      gn.oc ? '#ffb040' : gn.cool ? '#8a8a80' : '#f0d68a',
+      3,
+      14,
+      true,
+      gn.oc ? 'on' : gn.cool ? 'dim' : ''
+    );
+  if (state !== 'over' && tick % 9 === 0)
+    particles.push({ x: x + w - 2.5, y: y - 3, vx: 0.02, vy: -0.06, life: 120, max: 120, k: 'smoke' });
+  if (gn.hit > 0) gn.hit--;
+}
+// workers walk the room, stop for a moment at each end, then turn round
+function roomPeople(r) {
+  if (!r.people)
+    r.people = [0, 1, 2].map(k => ({ x: 2 + k * 5, dir: k % 2 ? -1 : 1, wait: k * 40, carry: false }));
+  for (const p of r.people) {
+    if (p.wait > 0) p.wait--;
+    else {
+      p.x += p.dir * 0.05;
+      if (p.x < 1.6 || p.x > r.w - 2.6) {
+        p.dir *= -1;
+        p.wait = 40 + ((rand() * 60) | 0);
+        p.carry = !p.carry;
+      }
+    }
+  }
+  return r.people;
+}
+function drillLabel(d) {
+  if (state === 'play' && !capThis)
+    wlabel(
+      d.rem ? `▼${d.rem}` : learned.drill ? '' : `DRILL ◆${DRILL_COST}`,
+      d.x + DRILL_W / 2,
+      d.y - 3.4,
+      d.rem ? '#9fd07a' : '#f0d68a',
+      3,
+      14,
+      true,
+      d.rem ? 'on' : gold < DRILL_COST ? 'poor' : 'cost'
+    );
+}
 function drawEntities(s) {
   drawDeep();
   // generators: a timber-framed engine room with the dynamo inside
@@ -388,19 +499,7 @@ function drawEntities(s) {
     px(x + 11, y + 3, 1.2, h - 4, '#4a4a50');
     px(x + 11.2, y + 2.4, 0.8, 0.6, '#c8a040'); // fuel drum
     px(x + w - 3, y - 3, 1, 4, '#3a3630'); // exhaust up through the beam
-    if (state === 'play' && !capThis)
-      wlabel(
-        gn.oc ? `⚡ ${Math.ceil(gn.oc / 60)}s` : gn.cool ? `${Math.ceil(gn.cool / 60)}s` : learned.oc ? '' : 'TAP ⚡', // hint vanishes once you've used it
-        x + w / 2,
-        y - 5,
-        gn.oc ? '#ffb040' : gn.cool ? '#8a8a80' : '#f0d68a',
-        3,
-        14,
-        true
-      );
-    if (state !== 'over' && tick % 9 === 0)
-      particles.push({ x: x + w - 2.5, y: y - 3, vx: 0.02, vy: -0.06, life: 120, max: 120, k: 'smoke' });
-    if (gn.hit > 0) gn.hit--;
+    genExtras(gn);
   }
   // rooms: lit interiors with little people at work
   for (const r of rooms) {
@@ -424,8 +523,7 @@ function drawEntities(s) {
         px(x + 8 + (k % 6) * 1.1, y + 1.4 + ((k / 6) | 0) * 0.9, 0.7, 0.7, k < crew ? '#9fd07a' : '#5a2a20');
       continue;
     }
-    if (!r.people)
-      r.people = [0, 1, 2].map(k => ({ x: 2 + k * 5, dir: k % 2 ? -1 : 1, wait: k * 40, carry: false }));
+    roomPeople(r);
     if (r.kind === 'listen') {
       px(x + 2, fl - 2, 6, 0.6, '#6a5032');
       px(x + 2.5, fl - 1.4, 0.4, 1.4, '#4a3a26');
@@ -470,17 +568,7 @@ function drawEntities(s) {
         px(x + 2 + k * 1.2, fl - 2, 0.8, 0.6, '#c8a040');
       } // shells
     }
-    // workers walk the room, stop for a moment at each end, then turn round
     for (const p of r.people) {
-      if (p.wait > 0) p.wait--;
-      else {
-        p.x += p.dir * 0.05;
-        if (p.x < 1.6 || p.x > w - 2.6) {
-          p.dir *= -1;
-          p.wait = 40 + ((rand() * 60) | 0);
-          p.carry = !p.carry;
-        }
-      }
       const wx = x + p.x,
         step = (tick >> 3) & 1 && !p.wait,
         coat = r.kind === 'hospital' ? '#e8e2d0' : r.kind === 'mine' ? '#5a5040' : '#6b6a3e';
@@ -569,16 +657,7 @@ function drawEntities(s) {
     px(d.x, d.y - 3, DRILL_W, 1, '#5a5c60');
     const sp = d.rem ? ((d.spin || 0) >> 1) & 1 : 0;
     for (let c = 0; c < DRILL_W; c += 2) px(d.x + c + sp, d.y + 4, 1, 1, '#c9cdd2');
-    if (state === 'play' && !capThis)
-      wlabel(
-        d.rem ? `▼${d.rem}` : learned.drill ? '' : `DRILL ◆${DRILL_COST}`,
-        d.x + DRILL_W / 2,
-        d.y - 4,
-        d.rem ? '#9fd07a' : '#f0d68a',
-        3,
-        14,
-        true
-      );
+    drillLabel(d);
   }
   for (const p of pumps) {
     px(p.x + 1, p.y, 2, 3, '#2a3440');

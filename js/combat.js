@@ -13,6 +13,7 @@ function spawnShell(kind, x) {
     meteor: { r: 32, pen: 22 },
     giant: { r: 50, pen: 34 },
     buster: { r: 22, pen: 40 },
+    gas: { r: 3, pen: 0 },
   }[kind];
   const s = {
     kind,
@@ -135,6 +136,13 @@ function updateShells() {
           break;
         }
         if (isMet(s.kind) && state === 'play') game.meteors++;
+        if (s.kind === 'gas') {
+          releaseGas(s.x, s.y - 1, s.gas || 70);
+          flashes.push({ x: s.x, y: s.y, r: 10, life: 10, max: 10, cold: true });
+          sfx.thunk();
+          dead = true;
+          break;
+        }
         explode(s.x, s.y, s.r, {
           fire: isMet(s.kind) ? 1.5 : s.kind === 'heavy' || s.kind === 'buster' ? 0.3 : 0.12,
           shell: !isMet(s.kind),
@@ -147,6 +155,28 @@ function updateShells() {
     }
     if (dead) shells.splice(k, 1);
   }
+}
+
+// a gas shell bursts: fill the nearest open cells with gas, which then sinks wherever it can
+function releaseGas(x, y, n) {
+  const sx = Math.floor(x),
+    sy = Math.floor(y);
+  let made = 0;
+  for (let r = 0; r < 14 && made < n; r++)
+    for (let dy = -r; dy <= r && made < n; dy++)
+      for (let dx = -r; dx <= r && made < n; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const cx = sx + dx,
+          cy = sy + dy;
+        if (!inB(cx, cy) || cy < 1) continue;
+        const i = cy * W + cx;
+        if (g[i] === E && rand() < 0.75) {
+          g[i] = GAS;
+          sh[i] = (rand() * 255) | 0;
+          made++;
+        }
+      }
+  return made;
 }
 
 // ---------- soldiers (raiders)
@@ -409,11 +439,18 @@ function updateMachines() {
       py = p.y + 1;
     for (let y = py - R; y <= py + R; y++)
       for (let x = px - R; x <= px + R; x++)
-        if (inB(x, y) && g[y * W + x] === WATER && (x - px) ** 2 + (y - py) ** 2 <= R * R)
+        if (inB(x, y) && (g[y * W + x] === WATER || g[y * W + x] === GAS) && (x - px) ** 2 + (y - py) ** 2 <= R * R)
           cand.push(y * W + x);
     if (cand.length) p.spin += 0.4;
     for (let n = 0; n < (up.pump ? 8 : 4) && cand.length; n++) {
       const j = cand.splice((rand() * cand.length) | 0, 1)[0];
+      if (g[j] === GAS && state === 'play') {
+        game.vented = (game.vented || 0) + 1;
+        if (perks.gasworks && game.vented % 4 === 0) {
+          gold += 1; // GAS WORKS: bottled and sold
+          if (game.vented % 60 === 0) popup(p.x + 2, p.y - 2, '+15 GAS');
+        }
+      }
       g[j] = E;
     }
   }

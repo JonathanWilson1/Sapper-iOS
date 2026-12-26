@@ -29,6 +29,7 @@ function computeSupport() {
   }
 }
 
+let gasBurnt = 0; // cells of gas that have gone up in flames this game
 // ---------- cellular automaton
 function swap(i, j) {
   const t = g[i];
@@ -43,7 +44,7 @@ function swap(i, j) {
   st[j] = stampV;
   st[i] = stampV;
 }
-const fallInto = t => t === E || t === WATER || t === FIRE;
+const fallInto = t => t === E || t === WATER || t === FIRE || t === GAS;
 function stepSim() {
   tick++;
   stampV = (tick % 250) + 1;
@@ -81,6 +82,10 @@ function stepSim() {
           if (b === E || b === FIRE) {
             g[j] = E;
             swap(i, j);
+            break;
+          }
+          if (b === GAS) {
+            swap(i, j); // water sinks through gas
             break;
           }
           {
@@ -165,6 +170,29 @@ function stepSim() {
           }
           break;
         }
+        case GAS: {
+          // heavier than air: it pours down shafts and pools in the low places. A cloud thins out from its open top;
+          // a sealed pocket keeps for ever. Fire flashes through it (see FIRE).
+          const up = y > 0 ? g[i - W] : E;
+          if (y < surfOrig[x] - 1 ? rand() < 0.02 : up === E && rand() < 0.0011) {
+            g[i] = E;
+            break;
+          }
+          if ((tick + x) & 1) break; // it creeps rather than pours
+          const j = i + W,
+            b = g[j];
+          if (b === E) {
+            swap(i, j);
+            break;
+          }
+          const d = rand() < 0.5 ? -1 : 1;
+          if (x + d >= 0 && x + d < W && g[j + d] === E && g[i + d] === E) {
+            swap(i, j + d);
+            break;
+          }
+          if (x + d >= 0 && x + d < W && g[i + d] === E && rand() < 0.5) swap(i, i + d);
+          break;
+        }
         case FIRE: {
           prop[i] = 0;
           if (hp[i] > 0) hp[i]--;
@@ -189,6 +217,14 @@ function stepSim() {
             if (tn === WATER) {
               g[i] = E;
               break;
+            }
+            if (tn === GAS) {
+              // flash fire: it races through the whole cloud
+              g[n] = FIRE;
+              hp[n] = 10 + ((rand() * 10) | 0);
+              st[n] = stampV;
+              if (state === 'play') gasBurnt++;
+              continue;
             }
             if (prop[n] && tn === E && rand() < 0.01) {
               g[n] = FIRE;
@@ -398,6 +434,11 @@ function explode(x, y, r, opt = {}) {
       }
       if (e <= 0) {
         if (e > -2.5 && (t === SOIL || t === GRASS) && rand() < 0.5) g[i] = RUBBLE;
+        continue;
+      }
+      if (t === GAS) {
+        g[i] = FIRE;
+        hp[i] = 12 + ((rand() * 10) | 0);
         continue;
       }
       if (t === E) {

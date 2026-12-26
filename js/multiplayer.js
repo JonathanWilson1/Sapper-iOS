@@ -61,11 +61,13 @@ const net = Object.assign(netFresh(), {
 });
 const ATTACKS = [
   { id: 'barrage', name: 'BARRAGE', cost: 60, label: 'AN ARTILLERY BARRAGE' },
+  { id: 'gas', name: 'GAS', cost: 70, label: 'GAS SHELLS' },
   { id: 'raid', name: 'RAID', cost: 80, label: 'A RAIDING PARTY' },
   { id: 'tunnel', name: 'TUNNEL', cost: 90, label: 'TUNNELLERS' },
   { id: 'heavy', name: 'HEAVY', cost: 130, label: 'THE HEAVY GUNS' },
   { id: 'driller', name: 'DRILL BOMB', cost: 150, label: 'A DRILLER BOMB' },
   { id: 'meteor', name: 'METEOR', cost: 220, label: 'A METEOR' },
+  { id: 'mine', name: 'MINE', cost: 0, label: 'A MINE UNDER YOUR LINE', hidden: true }, // not bought: earned by blowing an enemy sap (deep.js)
 ];
 // anything a peer sends is untrusted: names are reduced to plain letters/digits before they're shown anywhere
 const validId = id =>
@@ -155,18 +157,33 @@ function warStatus(t) {
 function warLobby() {
   const box = $('warPlayers');
   box.textContent = '';
+  const ids = Object.keys(net.players);
   if (net.code) {
     const c = document.createElement('div');
     c.className = 'code';
     c.textContent = net.code;
-    box.append(c);
+    const l = document.createElement('div');
+    l.className = 'codelabel';
+    l.textContent = net.host ? 'GAME CODE — TELL YOUR MATES' : 'GAME CODE';
+    box.append(l, c);
   }
-  for (const [id, p] of Object.entries(net.players)) {
+  ids.forEach((id, k) => {
     const d = document.createElement('div');
-    d.textContent = (id === net.myId ? '★ ' : '') + cleanName(p.name);
+    d.className = 'slot' + (id === net.myId ? ' me' : '');
+    d.textContent = (id === net.myId ? '★ ' : '') + cleanName(net.players[id].name);
+    d.dataset.n = k + 1;
     box.append(d);
-  }
-  $('warStart').hidden = !(net.host && Object.keys(net.players).length >= 2 && !net.started);
+  });
+  if (net.code)
+    for (let k = ids.length; k < 4; k++) {
+      const d = document.createElement('div');
+      d.className = 'slot open';
+      d.textContent = 'OPEN';
+      d.dataset.n = k + 1;
+      box.append(d);
+    }
+  $('warStart').hidden = !(net.host && ids.length >= 2 && !net.started);
+  $('warScr').classList.toggle('inlobby', !!net.code);
 }
 function netReset() {
   const peer = net.peer;
@@ -183,7 +200,9 @@ function netReset() {
   show('warTabs', false);
   show('atkTray', false);
   show('spectBtn', false);
-  document.body.classList.remove('war');
+  show('netNote', false);
+  show('rivalWait', false);
+  document.body.classList.remove('war', 'rival');
 }
 // a failed host/join attempt: clear everything so the Host and Join buttons work again, and say why
 function netFail(msg) {
@@ -513,7 +532,7 @@ function netBeat() {
         // never arrived: give the gold back
         net.pending = net.pending.filter(x => x !== a);
         if (state === 'play' || state === 'paused') gold += a.cost;
-        toast(`${tp ? tp.name : 'They'} never got your ${a.name} — ◆${a.cost} back`);
+        if (a.cost) toast(`${tp ? tp.name : 'They'} never got your ${a.name} — ◆${a.cost} back`);
       } else if (!tp.alive) net.pending = net.pending.filter(x => x !== a);
       else if (now - a.at > 2500) {
         a.at = now;
@@ -605,6 +624,18 @@ function netAllow(p, key, cap, perSec, now) {
   b.n--;
   return true;
 }
+// A mine is free, so the sender's word can't be taken for it: each rival has only as many as there are saps on the map.
+// `seen` holds the attack numbers already let through for one target, so a re-send isn't counted twice.
+const MINES_EACH = 2;
+function mineAllow(p, key, to, n) {
+  const all = p[key] || (p[key] = {}),
+    id = String(to).slice(0, 64),
+    seen = all[id] || (all[id] = []);
+  if (seen.includes(n)) return true;
+  if (!n || seen.length >= MINES_EACH) return false;
+  seen.push(n);
+  return true;
+}
 // remember the last 64 attack tags from a sender (to ignore repeats) without growing for ever
 function atkMark(p, tag) {
   if (!p.atkSeen) p.atkSeen = new Set();
@@ -649,6 +680,9 @@ function onNetMsg(m, conn) {
       const pf = net.players[m.from];
       if (m.t === 'snap' && !netAllow(pf, 'snapLim', SNAP_BURST, 12, now)) return;
       if (m.t === 'attack' && (!ATTACKS.some(a => a.id === m.kind) || !netAllow(pf, 'relayLim', 4, 1, now)))
+        return;
+      // nobody gets more mines passed on than there are saps to blow (aimed at the host: counted where it lands)
+      if (m.t === 'attack' && m.kind === 'mine' && m.to !== net.myId && !mineAllow(pf, 'mineRelay', m.to, Number(m.n) | 0))
         return;
       // relay: replies go only to the player they're for, everything else to everyone
       if ((m.t === 'ack' || m.t === 'need') && m.to !== '*') {
@@ -798,6 +832,8 @@ function onNetMsg(m, conn) {
         (net.inbox.length >= INBOX_ALL || net.inbox.filter(q => q.id === m.from).length >= INBOX_EACH)
       )
         break;
+      // a mine beyond the saps this sender could have blown: dropped, never acknowledged
+      if (a.id === 'mine' && !mineAllow(p, 'mineGot', net.myId, n)) break;
       if (n) atkMark(p, tag);
       ack();
       if (live) {
@@ -848,6 +884,7 @@ function beginWar(seed) {
   net.snapTick = -1e9;
   net.pending = [];
   net.inbox = [];
+  for (const id of Object.keys(net.players)) net.players[id].mineGot = net.players[id].mineRelay = null;
   net.order = [net.myId, ...Object.keys(net.players).filter(id => id !== net.myId)];
   show('warScr', false);
   startGame({ war: true, seed });
@@ -865,13 +902,14 @@ function setView(id) {
   show('tray', mine && state === 'play');
   show('mini', mine && state === 'play');
   show('atkTray', !mine && net.alive && state === 'play');
+  document.body.classList.toggle('rival', !mine);
   if (!mine) {
     const p = net.players[id],
       vg = p && p.view ? p.view.gens : [];
     const gx = vg.length ? vg.reduce((a, gn) => a + gn.x + gn.w / 2, 0) / vg.length : W / 2,
       gy = vg.length ? vg[0].y : 60;
     net.rv.x = Math.max(0, Math.min(W - VIEWW, gx - VIEWW / 2));
-    net.rv.y = gy - 40;
+    net.rv.y = gy - 54; // the bunker starts clear of the rival tabs
     net.rv.vy = 0;
   }
   resize();
@@ -915,16 +953,39 @@ function refreshTabs() {
       b.append(document.createElement('span'), document.createElement('br'), document.createElement('span'));
       tabs.append(b);
     }
-    const cls = (net.view === id ? 'on ' : '') + (dead ? 'dead' : '');
+    const cls = (net.view === id ? 'on ' : '') + (dead ? 'dead' : info === 'NO SIGNAL' ? 'away' : info === 'PAUSED' ? 'held' : '');
     if (b.className !== cls) b.className = cls;
     if (b.children[0].textContent !== name) b.children[0].textContent = name;
     if (b.children[2].textContent !== info) b.children[2].textContent = info;
   }
+  const lost = net.link === 'lost';
+  if ($('netNote').hidden === lost) show('netNote', lost);
+  const rb = $('rivalBar'),
+    rp = net.view !== 'me' && net.players[net.view];
+  if (rb && rp) {
+    const st = !rp.alive ? 'FALLEN' : rp.away ? 'NO SIGNAL' : rp.z ? 'PAUSED' : '';
+    const txt = `${cleanName(rp.name)}'S BUNKER · ${rp.gens ?? '?'} GEN · ◆${rp.gold ?? '?'}${st ? ' · ' + st : ''}`;
+    if (rb.textContent !== txt) rb.textContent = txt;
+    rb.classList.toggle('away', st === 'NO SIGNAL');
+    rb.classList.toggle('dead', st === 'FALLEN');
+  }
+  // a rival's page before their first snapshot lands: a plate over the dark, not text drawn on the canvas
+  const vp = net.view !== 'me' && net.players[net.view],
+    waiting = net.view !== 'me' && state !== 'over' && (!vp || !vp.grid || !vp.view),
+    rw = $('rivalWait');
+  if (waiting) {
+    const txt = vp ? cleanName(vp.name) : 'RIVAL';
+    if (rw.dataset.n !== txt) {
+      rw.dataset.n = txt;
+      rw.querySelector('b').textContent = `${txt}'S BUNKER`;
+    }
+  }
+  if (rw.hidden === waiting) show('rivalWait', waiting);
 }
 function buildAtkTray() {
-  $('atkTray').innerHTML = ATTACKS.map(
-    a => `<div class="item" data-atk="${a.id}"><b style="font-size:12px">${a.name}</b><i>◆${a.cost}</i></div>`
-  ).join('');
+  $('atkTray').innerHTML =
+    '<div id="rivalBar"></div>' +
+    ATTACKS.filter(a => !a.hidden).map(a => `<div class="item" data-atk="${a.id}">${icon(a.id)}<b>${{ driller: 'DRILLER' }[a.id] || a.name}</b><i class="cost">◆${a.cost}</i></div>`).join('');
 }
 function sendAttack(kind) {
   const a = ATTACKS.find(x => x.id === kind),
@@ -956,6 +1017,21 @@ function sendAttack(kind) {
   haptic('heavy');
   toast(`${a.name} away — watch ${tp.name}'s bunker`);
 }
+// you have blown an enemy sap: a mine goes off under every rival still standing. Free, and acknowledged like any attack.
+function sapMines() {
+  if (!net.on || !net.started) return 0;
+  let n = 0;
+  for (const id of Object.keys(net.players)) {
+    const tp = net.players[id];
+    if (id === net.myId || !tp || !tp.alive) continue;
+    const msg = { t: 'attack', to: id, kind: 'mine', lv: up.atk, n: ++net.atkN };
+    net.pending.push({ msg, at: performance.now(), tries: 0, cost: 0, name: 'MINE' });
+    netSend(msg);
+    n++;
+  }
+  game.sent = (game.sent || 0) + n;
+  return n;
+}
 function incomingAttack(kind, from, lv = 0) {
   const a = ATTACKS.find(x => x.id === kind);
   if (!a) return;
@@ -971,6 +1047,21 @@ function incomingAttack(kind, from, lv = 0) {
       schedule(2 + rand() * 5, () => big(spawnShell(rand() < 0.3 ? 'howitzer' : 'light', pickX())));
   if (kind === 'heavy')
     for (let k = 0; k < 4 + lv; k++) schedule(2.5 + k * 1.4, () => big(spawnShell('heavy', pickX())));
+  if (kind === 'mine')
+    schedule(4, () => {
+      const gn = gens[(rand() * gens.length) | 0];
+      if (!gn) return;
+      const left = rand() < 0.5;
+      explode(left ? gn.x - 7 : gn.x + gn.w + 7, gn.y + gn.h - 2, 13 + lv * 1.5, { fire: 0.5 });
+      toast('A mine went up under your line!');
+    });
+  if (kind === 'gas')
+    for (let k = 0; k < 6 + lv * 2; k++)
+      schedule(2 + rand() * 4, () => {
+        const s = spawnShell('gas', pickX());
+        s.pen = 0;
+        s.gas = 70 + lv * 25;
+      });
   if (kind === 'raid') {
     game.raids++;
     for (let k = 0; k < 6 + lv * 3; k++) schedule(1 + k * 1.2, () => spawnSoldier(rand() < 0.5 ? -1 : 1));
@@ -1348,11 +1439,7 @@ function renderRival() {
   if (!p || !p.grid || !p.view) {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, cv.width, cv.height);
-    ctx.fillStyle = '#cdb98a';
-    ctx.font = `bold ${16 * dpr}px ui-monospace,Menlo,monospace`;
-    ctx.textAlign = 'center';
-    ctx.fillText(`Waiting for ${p ? p.name : '?'}'s bunker…`, cv.width / 2, cv.height / 2);
-    return;
+    return; // the "waiting" plate is DOM (#rivalWait, refreshTabs)
   }
   // borrow the world: park your own cells and entities, load theirs, draw, then put everything back
   stash.g.set(g);
@@ -1454,14 +1541,16 @@ function renderRival() {
     cam.zoom = sv.cz;
     scale = sv.scale;
   }
-  ctx.fillStyle = '#000a';
-  ctx.fillRect(0, cv.height - trayPx - 28 * dpr, cv.width, 28 * dpr);
-  ctx.fillStyle = '#f0d68a';
-  ctx.font = `bold ${13 * dpr}px ui-monospace,Menlo,monospace`;
-  ctx.textAlign = 'center';
-  ctx.fillText(
-    `${p.name}'S BUNKER  ·  ${p.gens ?? '?'} GENERATORS  ·  ◆${p.gold ?? '?'}${p.alive ? (p.away ? '  ·  NO SIGNAL' : p.z ? '  ·  PAUSED' : '') : '  ·  FALLEN'}`,
-    cv.width / 2,
-    cv.height - trayPx - 9 * dpr
-  );
+  if (state === 'spectate') {
+    ctx.fillStyle = '#000a';
+    ctx.fillRect(0, cv.height - trayPx - 28 * dpr, cv.width, 28 * dpr);
+    ctx.fillStyle = '#f0d68a';
+    ctx.font = `bold ${13 * dpr}px ui-monospace,Menlo,monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      `${p.name}'S BUNKER  ·  ${p.gens ?? '?'} GENERATORS  ·  ◆${p.gold ?? '?'}${p.alive ? (p.away ? '  ·  NO SIGNAL' : p.z ? '  ·  PAUSED' : '') : '  ·  FALLEN'}`,
+      cv.width / 2,
+      cv.height - trayPx - 9 * dpr
+    );
+  }
 }
