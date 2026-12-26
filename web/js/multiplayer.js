@@ -908,7 +908,7 @@ function setView(id) {
     const gx = vg.length ? vg.reduce((a, gn) => a + gn.x + gn.w / 2, 0) / vg.length : W / 2,
       gy = vg.length ? vg[0].y : 60;
     net.rv.x = Math.max(0, Math.min(W - VIEWW, gx - VIEWW / 2));
-    net.rv.y = gy - 40;
+    net.rv.y = gy - 54; // the bunker starts clear of the rival tabs
     net.rv.vy = 0;
   }
   resize();

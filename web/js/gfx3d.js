@@ -86,7 +86,7 @@ precision highp float; precision highp int;
 uniform sampler2D uData;
 uniform vec3 uC;      // the camera: x, y (cells, y down) and distance from the dig plane
 uniform vec2 uNF;
-uniform float uT, uTime, uSeed, uDetail, uGrad;
+uniform float uT, uTime, uSeed, uDetail, uGrad, uSculpt;
 uniform vec3 uPal[24];
 uniform float uVar[24];
 varying vec2 vW;
@@ -218,15 +218,15 @@ vec3 faceMat(int t, vec2 p, float shade, out vec3 alb, out float spec, out float
   } else if (t==2){
     vec3 a = vnd(p*.7+9.), b = vnd(p*5.+2.);
     float ph = p.y*5.5 + a.x*7., rp = sin(ph);
-    h = vec3(rp*.06 + b.x*.07, vec2(a.y*4.9, 5.5+a.z*4.9)*cos(ph)*.055 + b.yz*.35);
-    alb = base*(.82+.26*a.x)*(1.+.08*rp); spec = .5*step(.86, b.x);
+    h = vec3(rp*.06 + b.x*.07, vec2(a.y*4.9, 5.5+a.z*4.9)*cos(ph)*.035 + b.yz*.22);
+    alb = base*(.84+.22*a.x)*(1.+.05*rp); spec = .3*step(.86, b.x);
   } else if (t==3 || t==8 || t==14 || t==9){
     float sc = t==9 ? 1.5 : t==14 ? .4 : .62, e, id;
-    vec3 f = facet(p*sc+11., t==9 ? .9 : .6, e, id);
+    vec3 f = facet(p*sc+11., t==9 ? .7 : .42, e, id);
     vec3 fine = vnd(p*4.+1.);
     h = vec3(f.x/sc + fine.x*.04, f.yz + fine.yz*.16);
-    alb = (t==8 ? uPal[3] : base)*(.76+.4*id)*(.9+.2*fine.x)*(.45+.55*smoothstep(0.,.1,e));
-    spec = t==9 ? .12 : .4;
+    alb = (t==8 ? uPal[3] : base)*(.86+.22*id)*(.94+.12*fine.x)*(.68+.32*smoothstep(0.,.14,e));
+    spec = t==9 ? .08 : .18;
     if (t==8){                                             // nuggets: bright little facets that catch the lamp
       float e2, id2; vec3 f2 = facet(p*2.1+uSeed*3., 1.5, e2, id2);
       if (id2>.3){
@@ -308,12 +308,14 @@ void main(){
     float shade = fract(d.g*255./8.)*8./7.;
     vec4 dU = cellAt(cell+vec2(0.,-1.)), dD = cellAt(cell+vec2(0.,1.)), dL = cellAt(cell+vec2(-1.,0.)), dR = cellAt(cell+vec2(1.,0.));
     bool sU = !isOpen(dU), sD = !isOpen(dD), sL = !isOpen(dL), sR = !isOpen(dR);
-    if (uDetail>.5){
+    if (uDetail>.5 && uSculpt>.5){
+      // one texel density for everything: the relief is worked out per texel, so earth stays chunky like the things built in it
+      vec2 ws = (tx+.5)*.25;
       // seams between kinds of earth wander instead of following the grid
-      vec2 pw = wp;
+      vec2 pw = ws;
       int tw = t; float shw = shade;
       if (natural(t)){
-        vec2 pv = wp + (vec2(vn(wp*1.15+5.), vn(wp*1.15+31.))-.5)*.95;
+        vec2 pv = ws + (vec2(vn(ws*1.15+5.), vn(ws*1.15+31.))-.5)*.95;
         vec4 dw = cellAt(floor(pv));
         if (!isOpen(dw) && natural(tOf(dw))){ tw = tOf(dw); shw = fract(dw.g*255./8.)*8./7.; pw = pv; }
       }
@@ -331,7 +333,7 @@ void main(){
       vec3 nrm = normalize(vec3(-gr, 1.));
       // lit from the top left, as a model on a table would be; lamps rake across it from wherever they hang
       vec3 Lk = normalize(vec3(-.5,-.68,.6));
-      vec2 ld = uGrad>.5 ? Ldir(wp) : vec2(0.);
+      vec2 ld = uGrad>.5 ? Ldir(ws) : vec2(0.);
       vec3 ll = normalize(vec3(ld*1.4, .6));
       ambF = .32 + .76*max(dot(nrm,Lk),0.)/.6;
       dirF = max(dot(nrm,ll),0.)*1.55;
@@ -341,15 +343,19 @@ void main(){
       float ps = prd(cellAt(floor(pw+vec2(-.55,-.75))));
       float shd = clamp((ps-P)*.3, 0., .55);
       ambF *= 1.-shd; dirF *= 1.-shd*.5;
-      alb *= .84+.3*vn(wp*.07+uSeed);           // damp and dry patches
+      alb *= .84+.3*vn(ws*.07+uSeed);           // damp and dry patches
+      // the earth keeps quiet: umber and slate, darker with depth. Colour is for lamps, fire, gold and the enemy
+      if (natural(tw) && em<.2){ alb = mix(vec3(lum(alb)), alb, .5)*vec3(.93,.86,.78)*mix(1.,.72,depthK); }
+      // gas sealed in the rock stains what is next to it
+      if (tOf(dU)==23||tOf(dD)==23||tOf(dL)==23||tOf(dR)==23){ float gp = .5+.5*sin(uTime*2.2+ws.x+ws.y); alb = mix(alb, vec3(.5,.56,.1), .45); em = max(em, .1+.14*gp); }
       // wet near water: darker, and it shines
       if ((isOpen(dU)&&tOf(dU)==4)||(isOpen(dD)&&tOf(dD)==4)||(isOpen(dL)&&tOf(dL)==4)||(isOpen(dR)&&tOf(dR)==4)){ alb *= .7; specA += .5*pow(max(dot(nrm, normalize(Lk+vec3(0.,0.,1.))),0.), 12.); specL += .6*pow(max(dot(nrm, normalize(ll+vec3(0.,0.,1.))),0.), 12.); }
       // deep down, veins of the Glow run through the rock
       float gz = clamp((wp.y-SKY-200.)/120.,0.,1.);
       if (gz>0. && natural(tw)){
         float vv = abs(vn(pw*.24+uSeed*1.3)-.5);
-        float vein = smoothstep(.03,0.,vv)*smoothstep(.35,.6,vn(pw*.06+4.))*gz;
-        veinC = vec3(.1,1.,.35)*vein*(.55+.45*sin(uTime*1.4+pw.x*.5+pw.y*.3));
+        float vein = smoothstep(.022,0.,vv)*smoothstep(.4,.62,vn(pw*.06+4.))*gz;
+        veinC = vec3(.06,.6,.22)*vein*(.16 + 1.5*min(lum(Lat(ws)),1.2))*(.7+.3*sin(uTime*1.4+pw.x*.5+pw.y*.3));   // dim, waking where there is light and power
       }
     } else alb = matCol(t, tx, tf, cell, shade, tOf(dU), tOf(dD), tOf(dL), tOf(dR), sU, em);
     if (d.a>0. && t!=10 && h21(tx+8.8) < d.a*3.) alb *= .55;   // cracks spread as the miners dig
@@ -363,8 +369,9 @@ void main(){
     float shade = fract(hd.g*255./8.)*8./7.;
     vec2 tx = axis==1 ? floor(vec2(q.x, tHit+cell.y*.37)*4.) : floor(vec2(tHit+cell.x*.37, q.y)*4.);
     vec2 tf = vec2(1.,1.);
-    if (uDetail>.5 && sculpted(t)){
-      float sp; vec3 rl = faceMat(t, axis==1 ? vec2(q.x, tHit+cell.y*.37) : vec2(tHit+cell.x*.37, q.y), shade, alb, sp, em);
+    if (uDetail>.5 && uSculpt>.5 && sculpted(t)){
+      float sp; vec3 rl = faceMat(t, (tx+.5)*.25, shade, alb, sp, em);
+      if (natural(t) && em<.2) alb = mix(vec3(lum(alb)), alb, .5)*vec3(.93,.86,.78)*mix(1.,.72,depthK);
       alb *= 1.+.35*clamp(-(rl.y+rl.z)*.5,-1.,1.);
     } else alb = matCol(t, tx, tf, cell, shade, t, t, t, t, false, em);
     if (kind==5) alb = timber(uPal[5]*.8, tx, false);
@@ -412,7 +419,7 @@ void main(){
     }
   }
   // ---- light
-  vec3 L = Lat(lp);
+  vec3 L = Lat(lp); L /= 1.+lum(L)*.3;
   vec3 amb = vec3(.95,.95,1.)*mix(.6,.4,depthK)*ambK;
   float glow = clamp((q.y-SKY-60.)/260.,0.,1.);
   vec3 col = alb*(amb*ambF + L*1.3*dirF) + L*alb*.25 + (amb*specA*.8 + L*specL*1.7)*mix(vec3(1.), alb*3., .6);
@@ -436,11 +443,11 @@ void main(){
     float mist = fbm(vec2(wp.x*.09 + uTime*.04, wp.y*.13 - uTime*.025));
     col += vec3(.01,.07,.02)*glow*glow*min(airLen,4.5)*(.04+.75*smoothstep(.5,.85,mist));
     if (wLen>0.){
-      float wa = 1.-exp(-wLen*.6);
+      float wa = 1.-exp(-wLen*.4);
       float n = vn(vec2(wp.x*1.2+uTime*.7, wp.y*2.-uTime*.5));
       float caus = smoothstep(.1,0., abs(vn(wp*1.3+vec2(uTime*.5,-uTime*.3)) - vn(wp*1.3+vec2(-uTime*.4,uTime*.45)+7.)))*.8;
-      vec3 wc = vec3(.1,.3,.5)*(.62+.3*n+.5*caus)*(amb*1.7 + Lm*1.2);
-      col = col*mix(vec3(1.), vec3(.42,.68,.9), wa)*(1.-wa*.55) + wc*wa*.75;
+      vec3 wc = vec3(.035,.11,.15)*(.6+.3*n+.7*caus)*(amb*1.5 + Lm*1.3);
+      col = col*mix(vec3(1.), vec3(.36,.62,.7), wa)*(1.-wa*.5) + wc*wa*.8;
       a = a + (1.-a)*wa;
       if (wSurf>=0.){
         // looking down on the surface: ripples that catch the lamps
@@ -453,16 +460,20 @@ void main(){
       }
       if (frontWater){
         float top = isOpen(cellAt(floor(wp)+vec2(0.,-1.))) && tOf(cellAt(floor(wp)+vec2(0.,-1.)))!=4 ? smoothstep(.22,0.,fract(wp.y)) : 0.;
-        col += vec3(.28,.4,.44)*top*(.6+.4*sin(wp.x*3.+uTime*3.)) + step(.985, h21(floor(wp*4.)+floor(uTime*5.)))*.1;
+        col += vec3(.42,.56,.58)*top*(.65+.35*sin(wp.x*3.+uTime*3.)) + step(.985, h21(floor(wp*4.)+floor(uTime*5.)))*.1;
         a = max(a, .8);
       }
     }
     if (gLen>0.){
-      // gas (minimal: a sickly drifting haze; proper art to come)
-      float ga = 1.-exp(-gLen*.9);
-      float gn = vn(vec2(wp.x*.7+uTime*.25, wp.y*.9-uTime*.12));
-      col = mix(col, vec3(.42,.5,.12)*(.35+.5*gn)*(amb*1.6 + Lm*1.1 + .12), ga*.8);
-      a = a + (1.-a)*ga*.8;
+      // gas: sickly, bright, rolling along the floor. Nothing else underground is this colour
+      float ga = 1.-exp(-gLen*1.3);
+      float g1 = vn(vec2(wp.x*.8+uTime*.5, wp.y*1.1-uTime*.18)), g2 = vn(vec2(wp.x*2.3-uTime*.7, wp.y*2.6+uTime*.3));
+      float body = .55+.55*g1+.3*g2;
+      vec4 gh = cellAt(floor(wp)), gu = cellAt(floor(wp)+vec2(0.,-1.));
+      float edge = (tOf(gh)==23 && tOf(gu)!=23 && isOpen(gu)) ? smoothstep(.35,0.,fract(wp.y)+.12*sin(wp.x*4.+uTime*2.5)) : 0.;
+      vec3 gc = vec3(.62,.8,.1)*body*(.5 + amb*.9 + Lm*.8) + vec3(.9,1.,.35)*edge*.6;
+      col = mix(col, gc, ga*.86);
+      a = a + (1.-a)*ga*.9;
     }
     if (fLen>0.){
       float fa = 1.-exp(-fLen*1.4);
@@ -496,7 +507,7 @@ void main(){
   vec3 wpos = vec3(iPos.x + p.x, -iPos.y + p.y, -iPos.z + p.z);
   bool field = iRot.y > .5;                      // battlefield dressing: lit by the open sky, wherever it stands
   vec2 lp = field ? vec2(iPos.x, 3.) : iPos.xy;
-  vec3 L = Lat(lp);
+  vec3 L = Lat(lp); L /= 1.+lum(L)*.3;
   vec2 ld = uGrad>.5 && !field ? Ldir(lp) : vec2(0.,-.6);
   float ndl = max(dot(vec2(n.x,-n.y), ld), 0.), up = max(n.y,0.), front = max(n.z,0.), dn = max(-n.y,0.);
   float depthK = clamp((lp.y-44.)/300.,0.,1.);
@@ -568,7 +579,7 @@ void main(){
 precision highp float;
 uniform vec2 uRes;
 uniform vec4 uView;     // x: horizon (fraction of the screen from the top), y: cells per screen height, z: camera x, w: cells per screen width
-uniform float uTime, uRain, uSkyFlash, uFlat, uSeed;
+uniform float uTime, uRain, uSkyFlash, uFlat, uSeed, uPush;
 uniform vec4 uFlare[4]; // screen x, y (0..1 from the top), brightness
 ${NOISE}
 void main(){
@@ -629,6 +640,8 @@ void main(){
     float ridge = 5.+ (vn(vec2(x*.045, 2.)+uSeed)-.5)*9.;
     if (hz < ridge) c = vec3(.07,.05,.05);
   }
+  // the Big Push is coming: the whole sky goes the colour of the guns
+  if (uPush>.5 && uFlat<.5) c = mix(c, c*vec3(1.7,.55,.4) + vec3(.16,.01,0.)*(.6+.4*sin(uTime*5.)), .7);
   gl_FragColor = vec4(c, 1.);
 }`;
 
@@ -679,7 +692,7 @@ uniform sampler2D uTex; uniform vec2 uRes; uniform float uHDR;
 void main(){ vec3 c = texture2D(uTex, gl_FragCoord.xy/uRes).rgb;
   float l = dot(c, vec3(.3,.59,.11));
   vec3 b = uHDR>.5 ? max(c-.92,0.)*.9 + c*smoothstep(.62,1.05,l)*.16 : c*smoothstep(.7,1.,l)*.6;
-  gl_FragColor = vec4(min(b, vec3(6.)), 1.); }`;
+  gl_FragColor = vec4(min(b, vec3(1.6)), 1.); }`;
   const FS_BLUR = `
 precision highp float;
 uniform sampler2D uTex; uniform vec2 uRes, uDir;
@@ -693,7 +706,7 @@ precision highp float;
 uniform sampler2D uScene, uB1, uB2;
 uniform vec2 uRes, uShake;
 uniform vec4 uWave[6];
-uniform float uTime, uHurt, uGrain, uTilt, uGlow;
+uniform float uTime, uHurt, uGrain, uTilt, uGlow, uTop;
 float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 void main(){
   vec2 uv0 = gl_FragCoord.xy/uRes, uv = uv0 + uShake;
@@ -715,8 +728,11 @@ void main(){
     vec3 bl = texture2D(uScene, uv+px*vec2(1.,1.)).rgb + texture2D(uScene, uv+px*vec2(-1.,1.)).rgb + texture2D(uScene, uv+px*vec2(1.,-1.)).rgb + texture2D(uScene, uv+px*vec2(-1.,-1.)).rgb;
     c = mix(c, bl*.25, .7);
   }
-  vec3 b = texture2D(uB1, uv).rgb*.8 + texture2D(uB2, uv).rgb*1.05;
+  vec3 b = texture2D(uB1, uv).rgb*.6 + texture2D(uB2, uv).rgb*.7;
   c += b;
+  // the strip under the HUD stays quiet so the chips and banner read
+  float tp = uTop>0. ? smoothstep(uTop*1.25, uTop*.55, 1.-uv0.y) : 0.;
+  c = mix(c, c*.5 + dot(c, vec3(.3,.59,.11))*.1, tp*.75);
   // grade: warm highlights, cool shadows, then a soft shoulder so fire burns out to white instead of clipping
   float l = dot(c, vec3(.3,.59,.11));
   c = mix(c*vec3(.95,.99,1.07), c*vec3(1.08,1.,.9), smoothstep(.04,.6,l));
@@ -783,7 +799,7 @@ void main(){
   };
 
   // sky
-  const skyU = { uRes: U(new THREE.Vector2()), uView: U(new THREE.Vector4()), uTime: U(0), uRain: U(0), uSkyFlash: U(0), uFlat: U(0), uSeed: U(0), uFlare: U(new Float32Array(16)) };
+  const skyU = { uRes: U(new THREE.Vector2()), uView: U(new THREE.Vector4()), uTime: U(0), uRain: U(0), uSkyFlash: U(0), uPush: U(0), uFlat: U(0), uSeed: U(0), uFlare: U(new Float32Array(16)) };
   add(new THREE.Mesh(tri, fsMat(FS_SKY, skyU)), -10);
 
   // slab
@@ -794,6 +810,7 @@ void main(){
     uC: U(camC),
     uNF: U(nf),
     uT: U(DEPTH),
+    uSculpt: U(1),
     uTime: U(0),
     uSeed: U(0),
     uDetail: U(1),
@@ -958,6 +975,7 @@ void main(){
       uGrain: U(1),
       uTilt: U(1),
       uGlow: U(0),
+      uTop: U(0),
     };
   const mBright = new THREE.Mesh(tri, fsMat(FS_BRIGHT, brightU)),
     mBlur = new THREE.Mesh(tri, fsMat(FS_BLUR, blurU)),
@@ -1125,7 +1143,7 @@ void main(){
         else seedLight(f.x + (a & 1 ? 1 : -1), f.y + (a & 2 ? 1 : -1), k, k * 0.72, k * 0.38, n0, n1);
     }
     for (const f of flares) seedLight(f.x, f.y, 3.2, 3, 2.5, n0, n1);
-    for (const b of batteries) if (!b.done) seedLight(b.x + b.w / 2, b.y - b.h + 2, b.fuse ? 2.6 : 1.6, 0.3, 0.2, n0, n1);
+    for (const b of batteries) if (!b.done) seedLight(b.x + b.w / 2, b.y - b.h + 2, b.fuse || b.alert ? 1.9 : 1.0, 0.42, 0.3, n0, n1); // a dull red lamp: enough to see the gun crew by, not a flat wash
     for (const m of mgs) if (m.flash) seedLight(m.x + 2.5, m.y - 1, 2.4, 1.8, 0.9, n0, n1);
     for (const d of diggers) if (!d.down) seedLight(d.fx + 0.5 + d.dir, d.fy - 3, 1.15, 0.98, 0.64, n0, n1);
     for (const m of medics) seedLight(m.fx + 0.5, m.fy - 3, 0.85, 0.85, 0.75, n0, n1);
@@ -1289,6 +1307,7 @@ void main(){
     slabU.uRect.value.set(view.x0 - 1, view.y0 - 1, view.w + 2, view.h + 2);
     slabU.uTime.value = clock;
     slabU.uSeed.value = (seed % 997) * 0.37;
+    slabU.uSculpt.value = G.fx > 0 ? 1 : 0;
     slabU.uDetail.value = flat ? 0 : Math.max(0, Math.min(1, (ss - 2.4) / 2.2));
     gradU.value = G.fx > 0 && !flat ? 1 : 0;
     G.project(0, SKY - 9, 250, tmp);
@@ -1296,6 +1315,7 @@ void main(){
     skyU.uTime.value = clock;
     skyU.uRain.value = storm;
     skyU.uSkyFlash.value = skyFlash;
+    skyU.uPush.value = typeof PUSH_WARN !== 'undefined' && game.pushAt && state === 'play' && game.t >= game.pushAt - PUSH_WARN ? 1 : 0;
     skyU.uFlat.value = flat ? 1 : 0;
     skyU.uSeed.value = (seed % 997) * 0.37;
     skyU.uRes.value.set(rts.scene.width, rts.scene.height);
@@ -1370,6 +1390,7 @@ void main(){
     }
     if (!flat) G.hurt *= 0.94;
     postU.uHurt.value = G.hurt;
+    postU.uTop.value = !flat && (state === 'play' || state === 'pause') ? Math.min(0.3, (140 * dpr) / cv.height) : 0;
     postU.uGrain.value = flat ? 0 : 1;
     postU.uTilt.value = flat || G.fx < 2 ? 0 : 1;
     postU.uGlow.value = flat ? 0 : Math.max(0, Math.min(1, (cam.y + view.h * 0.5 - SKY - 90) / 240));

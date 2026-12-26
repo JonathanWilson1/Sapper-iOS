@@ -444,9 +444,9 @@ function drawDeep() {
 }
 function batteryLabel(b) {
   if (state !== 'play' || capThis) return;
-  if (b.fuse) wlabel(`${Math.ceil(b.fuse / 4)}`, b.x + b.w / 2, b.y - b.h - 1, '#ff5040', 4, 16, true);
-  else if (b.alert) wlabel(`COUNTER-MINE ${Math.ceil(b.cm / 4)}`, b.x + b.w / 2 + (b.side < 0 ? 12 : -12), b.y - b.h - 1, (tick >> 3) & 1 ? '#ff5040' : '#ffb0a0', 3, 14, true);
-  else wlabel(b.sap ? 'ENEMY SAP' : 'ENEMY BATTERY', b.x + b.w / 2 + (b.side < 0 ? 9 : -9), b.y - b.h - 1, '#e0705a', 2.4, 12, true);
+  if (b.fuse) wlabel(`${Math.ceil(b.fuse / 4)}`, b.x + b.w / 2, b.y - b.h - 1, '#ff5040', 4, 16, true, 'hot');
+  else if (b.alert) wlabel(`COUNTER-MINE ${Math.ceil(b.cm / 4)}`, b.x + b.w / 2 + (b.side < 0 ? 12 : -12), b.y - b.h - 1, (tick >> 3) & 1 ? '#ff5040' : '#ffb0a0', 3, 14, true, 'hot');
+  else wlabel(b.sap ? 'ENEMY SAP' : 'ENEMY BATTERY', b.x + b.w / 2 + (b.side < 0 ? 9 : -9), b.y - b.h - 1, '#e0705a', 2.4, 12, true, 'enemy');
 }
 
 // ---------- rank: every game adds its score to your service record
