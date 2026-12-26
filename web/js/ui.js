@@ -213,7 +213,7 @@ function toast(msg) {
   void t.offsetWidth; // restart the slide-in
   t.classList.add('show');
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => t.classList.remove('show'), 2600 + Math.min(2400, msg.length * 22));
+  toast.t = setTimeout(() => t.classList.remove('show'), 1900 + Math.min(2600, msg.length * 24));
 }
 function hideNotes() {
   $('toast').classList.remove('show');
@@ -283,11 +283,23 @@ const IC = {
   daily:
     '<rect x="5" y="7" width="22" height="20" rx="2" fill="#eadfbd"/><path d="M5 9a2 2 0 0 1 2-2h18a2 2 0 0 1 2 2v4H5z" fill="#c8452e"/><path d="M10.500 4v6M21.500 4v6" stroke="#171613" stroke-width="2.400" stroke-linecap="round"/><path d="M9.500 18h3M14.500 18h3M19.500 18h3M9.500 22.500h3M14.500 22.500h3" stroke="#171613" stroke-width="2.400"/>',
   depth: '<path d="M16 4v20M7 16l9 10 9-10" fill="none" stroke="currentColor" stroke-width="4.500"/>',
+  mask:
+    '<path d="M6 14c0-7 4-10 10-10s10 3 10 10v5c0 4-3 6-6 7h-8c-3-1-6-3-6-7z" fill="#5d6650" stroke="#171613" stroke-width="1.5"/><circle cx="11.500" cy="14" r="3.600" fill="#1b1d19" stroke="#cdb98a" stroke-width="1.4"/><circle cx="20.500" cy="14" r="3.600" fill="#1b1d19" stroke="#cdb98a" stroke-width="1.4"/><rect x="11.500" y="21" width="9" height="8" rx="2" fill="#8a8d82" stroke="#171613" stroke-width="1.4"/><path d="M13 24h6M13 26.500h6" stroke="#171613"/>',
+  gas: '<g fill="#b9c44a"><circle cx="11" cy="16" r="6.500"/><circle cx="19" cy="12" r="7.500"/><circle cx="23" cy="19" r="5.500"/><circle cx="15" cy="21" r="5.500"/></g><path d="M9 28h3M15 29h4M22 28h2" stroke="#b9c44a" stroke-width="2" stroke-linecap="round"/><path d="M13 14a3 3 0 0 1 4-2M19 18a3 3 0 0 0 3-2" fill="none" stroke="#5f6a1c" stroke-width="1.5" stroke-linecap="round"/>',
+  lode: '<path d="M16 4l9 9-9 15-9-15z" fill="#e8c35a"/><path d="M16 4l9 9H7z" fill="#fff0b0"/><path d="M16 13v15" stroke="#8a6a1c"/><path d="M4 8l2 2M28 8l-2 2M3 18h3M26 18h3" stroke="#9fe8a0" stroke-width="2" stroke-linecap="round"/>',
+  ledger:
+    '<rect x="6" y="5" width="20" height="23" rx="1.500" fill="#e9dfc2" stroke="#171613" stroke-width="1.5"/><rect x="11" y="3" width="10" height="5" rx="1.500" fill="#8a8d82" stroke="#171613"/><path d="M10 13h12M10 17h12M10 21h6" stroke="#5c4a2c" stroke-width="1.8"/><path d="M18 22l2 2 4-5" fill="none" stroke="#b3261a" stroke-width="2"/>',
+  bottle:
+    '<rect x="10" y="9" width="12" height="20" rx="4" fill="#b9c44a" stroke="#171613" stroke-width="1.5"/><rect x="13.500" y="4" width="5" height="5" fill="#8a8d82" stroke="#171613"/><path d="M11 3h10" stroke="#8a8d82" stroke-width="2.500" stroke-linecap="round"/><path d="M10 16h12" stroke="#171613" stroke-width="1.5"/><path d="M16 18.500l3 3.500-3 3.500-3-3.500z" fill="#e8c35a"/>',
+  plunger:
+    '<rect x="6" y="15" width="18" height="13" rx="1.500" fill="#8a5a2e" stroke="#171613" stroke-width="1.5"/><path d="M15 15V6M9 6h12" stroke="#cdb98a" stroke-width="3" stroke-linecap="round"/><path d="M24 22c4 0 3-6 6-6" fill="none" stroke="#d4472d" stroke-width="1.8"/><circle cx="11" cy="21.500" r="1.500" fill="#e8c35a"/><circle cx="19" cy="21.500" r="1.500" fill="#e8c35a"/>',
 };
 // which drawing goes with which upgrade / boon / attack
 const IC_FOR = {
   shovel: 'shovel', drill: 'drill', armour: 'armour', atk: 'burst', // upgrades (gen, mg, pump read as upgrades below)
   crew: 'shovel', shift: 'brodie', rich: 'ore', deep: 'bolt', plate: 'armour', shelter: 'room', cool: 'snow', timber: 'prop', salvage: 'crate', rations: 'tin',
+  masks: 'mask', sappers: 'plunger', lode: 'lode', quarter: 'ledger', gasworks: 'bottle',
+  fam_dig: 'shovel', fam_ore: 'ore', fam_iron: 'armour', // boon families
 };
 const icon = id => `<svg class="ic" viewBox="0 0 32 32" aria-hidden="true">${IC[IC_FOR[id] || id] || IC.upg}</svg>`;
 const upIcon = id => icon({ gen: 'bolt', mg: 'belt' }[id] || id);
@@ -306,6 +318,7 @@ function buildTray() {
   }
   goldShown = Math.floor(gold);
   hudCache = {};
+  minersDownSeen = 0;
 }
 function refreshTray() {
   for (const el of $('tray').children) {
@@ -341,9 +354,13 @@ function hudClass(id, cls, on) {
 function updateHUD() {
   const t = Math.floor(game.t);
   hudSet('timeTxt', String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'));
-  hudSet('waveTxt', game.events ? 'WAVE ' + game.events : '');
+  // the label over the clock: the wave count, or the Big Push while it is close or under way
+  const toPush = game.pushAt && !tut.on && !game.war ? game.pushAt - game.t : 1e9,
+    inPush = game.pushes && game.pushAt - game.t > PUSH_EVERY - 17;
+  hudSet('waveTxt', inPush ? 'PUSH ' + game.pushes : toPush <= 30 ? 'PUSH ' + Math.ceil(toPush) + 's' : game.events ? 'WAVE ' + game.events : '');
+  hudClass('timeStat', 'push', toPush <= PUSH_WARN);
   // under fire: shells in the air, raiders you can see, or a storm overhead
-  hudClass('timeStat', 'alert', shells.length > 0 || rainUntil > game.t || soldiers.some(s => !s.tun || s.revealed));
+  hudClass('timeStat', 'alert', toPush <= PUSH_WARN || shells.length > 0 || rainUntil > game.t || soldiers.some(s => !s.tun || s.revealed));
   // gold rolls toward its real value so income and spending read as movement
   const gNow = Math.floor(gold);
   if (goldShown !== gNow) {
@@ -375,19 +392,53 @@ function updateHUD() {
   if (tick % 15 === 0) updateSide();
   if (net.on && net.started && !$('atkTray').hidden) refreshAtkTray();
 }
-// the column under the minimap: depth, miners, enemy batteries (tap to look), relics
+// the row beside the minimap: countdowns first (counter-mine, Big Push), then depth and stratum, miners,
+// enemy batteries (tap to look), relics
+const STRATUM_SHORT = ['SOIL', 'CLAY', 'MARL', 'OLD FRONT', 'GLOW'];
+let minersDownSeen = 0,
+  minerHitUntil = 0;
+const alertBattery = () => batteries.filter(b => !b.done && b.alert).sort((a, b) => a.cm - b.cm)[0];
 function updateSide() {
   const up2 = diggers.reduce((a, d) => a + (d.down ? 0 : 1), 0),
     down = diggers.length - up2,
-    left = batteries.filter(b => !b.done).length;
+    left = batteries.filter(b => !b.done).length,
+    now = performance.now();
+  // a miner just went down: flash the chip and say so (the chip alone is easy to miss)
+  if (down > minersDownSeen && state === 'play' && game.t > 1) {
+    if (now > minerHitUntil + 4000) {
+      toast(rooms.some(r => r.kind === 'hospital') ? 'Miner down — the medic is on his way' : 'Miner down! A Field Hospital (ROOM) would save him');
+      haptic('medium');
+    }
+    minerHitUntil = now + 1600;
+  }
+  minersDownSeen = down;
+  const ab = alertBattery(),
+    toPush = game.pushAt && !tut.on && !game.war ? game.pushAt - game.t : 1e9,
+    tr = Math.round(tierAt((game.deep || 0) + SKY));
   const html =
-    `<span class="oc">${icon('depth')}${game.deep || 0}</span>` +
-    `<span class="oc${down ? ' bad' : ''}">${icon('miners')}${up2}${down ? '<u>-' + down + '</u>' : ''}</span>` +
+    (ab ? `<span class="oc cd bt" data-cm="1">${icon('plunger')}${Math.ceil(ab.cm / 4)}s</span>` : '') +
+    (toPush <= PUSH_WARN && toPush > 0 ? `<span class="oc cd">PUSH ${Math.ceil(toPush)}s</span>` : '') +
+    `<span class="oc">${icon('depth')}${game.deep || 0}<em class="s${tr}">${STRATUM_SHORT[tr] || ''}</em></span>` +
+    `<span class="oc${down ? ' bad' : ''}${now < minerHitUntil ? ' hit' : ''}">${icon('miners')}${up2}${down ? '<u>-' + down + '</u>' : ''}</span>` +
     (batteries.length ? `<span class="oc bt">⚑ ${batteries.length - left}/${batteries.length}</span>` : '') +
     (game.relics ? `<span class="oc rl">★ ${game.relics}</span>` : '');
   if (hudCache.side !== html) {
     hudCache.side = html;
     $('objStat').innerHTML = html;
+  }
+  // ring the battery's mark on the minimap while its counter-mine is counting down
+  const ping = $('miniPing');
+  if (ab && !$('mini').hidden) {
+    const r = $('mini').getBoundingClientRect(),
+      key = ab.side + ':' + ab.y + ':' + r.top;
+    if (hudCache.ping !== key) {
+      hudCache.ping = key;
+      ping.style.transform = `translate(${Math.round(ab.side < 0 ? r.left + 3 : r.right - 3)}px,${Math.round(r.top + ((ab.y / 4 - 0.5) / 110) * r.height)}px)`;
+      ping.hidden = false;
+    }
+  } else if (hudCache.ping) {
+    hudCache.ping = '';
+    ping.hidden = true;
   }
 }
 function refreshAtkTray() {
@@ -398,6 +449,7 @@ function refreshAtkTray() {
     el.classList.toggle('poor', a.cost > gold);
     el.classList.toggle('cool', cool);
   }
+  $('rivalBar').classList.toggle('cool', cool);
 }
 // roll a number up to its value (game-over score)
 function tickNumber(el, to, ms = 900) {

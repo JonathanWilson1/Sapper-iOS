@@ -253,7 +253,7 @@ $('perkList').addEventListener('click', e => {
   if (b && performance.now() - (offerPerk.at || 0) > 450) takePerk(b.dataset.perk); // the chooser can appear mid-tap: don't let that tap pick a boon
 });
 $('objStat').addEventListener('pointerdown', () => {
-  const b = nearestBattery(); // look at the nearest battery still standing
+  const b = alertBattery() || nearestBattery(); // the battery counting down a counter-mine, else the nearest still standing
   if (!b || state !== 'play') return;
   cam.x = b.x + b.w / 2 - cv.width / scale / 2;
   cam.y = b.y - viewRows() * 0.4;

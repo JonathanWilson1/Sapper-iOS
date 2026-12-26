@@ -52,8 +52,14 @@ function offerPerk() {
     .map((p, k) => {
       const st = SETS[p.fam],
         n = famCount(p.fam);
-      const line = n >= 2 ? `${st.name} ✓` : n === 1 ? `2/2 ${st.name}` : `1/2 ${st.name}`;
-      return `<button class="perk" data-perk="${p.id}" data-fam="${p.fam}" style="--k:${k}"><span class="pk-n">${['I', 'II', 'III'][k]}</span><span class="pk-ic">${icon(p.id)}</span><b>${p.name}</b><small>${p.desc}</small><small class="fam" style="flex:none;font-weight:bold">${line}</small><span class="pk-take">TAKE</span></button>`;
+      // the set this boon belongs to: how far along it is, and what the pair gives, before you choose
+      const set =
+        `<span class="pk-set fam${n === 1 ? ' now' : n >= 2 ? ' had' : ''}">${n === 1 ? '<i class="pk-tag">COMPLETES</i>' : ''}` +
+        `<span class="pk-fam">${icon('fam_' + p.fam)}<b>${st.name}</b></span>` +
+        `<span class="pk-pips"><i class="${n >= 1 ? 'on' : n === 0 ? 'next' : ''}"></i><i class="${n >= 2 ? 'on' : n === 1 ? 'next' : ''}"></i></span>` +
+        (n >= 2 ? '<small>Set already active</small>' : `<small>${n === 1 ? '' : 'Pair: '}${st.desc}</small>`) +
+        `</span>`;
+      return `<button class="perk" data-perk="${p.id}" data-fam="${p.fam}" style="--k:${k}"><span class="pk-n">${['I', 'II', 'III'][k]}</span><span class="pk-ic">${icon(p.id)}</span><b>${p.name}</b><small>${p.desc}</small>${set}<span class="pk-take">TAKE</span></button>`;
     })
     .join('');
   state = 'paused';
@@ -330,7 +336,7 @@ function updateDeep() {
   if (state !== 'play') return;
   if (game.war && batteries.length && !game.sapTip && game.t > 25) {
     game.sapTip = true;
-    toast('ORDERS: tunnel out to an ENEMY SAP (⚑ on the map) and blow it — your sappers mine every rival');
+    toast('ORDERS: dig out to an ENEMY SAP (⚑ on the map) and blow it — that mines every rival');
   }
   if (tick % 15 === 0) {
     for (const b of batteries) {
@@ -368,7 +374,8 @@ function updateDeep() {
         // they can hear picks through the earth: from here it is a race
         b.alert = 1;
         b.cm = (b.deep ? 44 : 32) * 4 * (perks.sappers ? 2 : 1);
-        banner('THEY HEAR YOU DIGGING', `BREACH THE BATTERY IN ${b.cm / 4}s — OR THEIR COUNTER-MINE BLOWS YOUR GALLERY`);
+        banner('THEY HEAR YOU DIGGING', `BREACH IN ${b.cm / 4}s OR THEY BLOW YOUR GALLERY`);
+        hudCache.side = ''; // the countdown chip appears at once
         haptic('medium');
         sfx.thunk();
       } else if (b.alert) {
@@ -380,7 +387,7 @@ function updateDeep() {
           const tx = near && nd < 70 ? near.x : wx - b.side * 8,
             ty = near && nd < 70 ? near.y - 1 : b.y - 2;
           explode(tx, ty, 8, { fire: 0.3 });
-          banner('COUNTER-MINE!', 'THEY BLEW YOUR GALLERY IN — DIG BACK AND BREACH FASTER');
+          banner('COUNTER-MINE!', 'GALLERY BLOWN IN — DIG BACK, BREACH FASTER');
         }
       }
     }

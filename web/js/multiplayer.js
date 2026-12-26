@@ -201,6 +201,7 @@ function netReset() {
   show('atkTray', false);
   show('spectBtn', false);
   show('netNote', false);
+  show('rivalWait', false);
   document.body.classList.remove('war', 'rival');
 }
 // a failed host/join attempt: clear everything so the Host and Join buttons work again, and say why
@@ -965,14 +966,26 @@ function refreshTabs() {
     const st = !rp.alive ? 'FALLEN' : rp.away ? 'NO SIGNAL' : rp.z ? 'PAUSED' : '';
     const txt = `${cleanName(rp.name)}'S BUNKER · ${rp.gens ?? '?'} GEN · ◆${rp.gold ?? '?'}${st ? ' · ' + st : ''}`;
     if (rb.textContent !== txt) rb.textContent = txt;
-    const rc = st === 'NO SIGNAL' ? 'away' : st === 'FALLEN' ? 'dead' : '';
-    if (rb.className !== rc) rb.className = rc;
+    rb.classList.toggle('away', st === 'NO SIGNAL');
+    rb.classList.toggle('dead', st === 'FALLEN');
   }
+  // a rival's page before their first snapshot lands: a plate over the dark, not text drawn on the canvas
+  const vp = net.view !== 'me' && net.players[net.view],
+    waiting = net.view !== 'me' && state !== 'over' && (!vp || !vp.grid || !vp.view),
+    rw = $('rivalWait');
+  if (waiting) {
+    const txt = vp ? cleanName(vp.name) : 'RIVAL';
+    if (rw.dataset.n !== txt) {
+      rw.dataset.n = txt;
+      rw.querySelector('b').textContent = `${txt}'S BUNKER`;
+    }
+  }
+  if (rw.hidden === waiting) show('rivalWait', waiting);
 }
 function buildAtkTray() {
   $('atkTray').innerHTML =
     '<div id="rivalBar"></div>' +
-    ATTACKS.filter(a => !a.hidden).map(a => `<div class="item" data-atk="${a.id}">${icon(a.id)}<b>${a.name}</b><i class="cost">◆${a.cost}</i></div>`).join('');
+    ATTACKS.filter(a => !a.hidden).map(a => `<div class="item" data-atk="${a.id}">${icon(a.id)}<b>${{ driller: 'DRILLER' }[a.id] || a.name}</b><i class="cost">◆${a.cost}</i></div>`).join('');
 }
 function sendAttack(kind) {
   const a = ATTACKS.find(x => x.id === kind),
@@ -1426,11 +1439,7 @@ function renderRival() {
   if (!p || !p.grid || !p.view) {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, cv.width, cv.height);
-    ctx.fillStyle = '#cdb98a';
-    ctx.font = `bold ${16 * dpr}px ui-monospace,Menlo,monospace`;
-    ctx.textAlign = 'center';
-    ctx.fillText(`Waiting for ${p ? p.name : '?'}'s bunker…`, cv.width / 2, cv.height / 2);
-    return;
+    return; // the "waiting" plate is DOM (#rivalWait, refreshTabs)
   }
   // borrow the world: park your own cells and entities, load theirs, draw, then put everything back
   stash.g.set(g);

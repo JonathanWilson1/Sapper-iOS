@@ -101,8 +101,8 @@ function schedule(delay, fn) {
 }
 // Banners come in three coats of paint: red for danger, brass for good news, plain stencil for orders.
 const BANNER_BAD =
-  /INBOUND|HEAVY GUNS|RAID|METEOR|BUSTER|TUNNELLER|MINE PLANTED|LAST GENERATOR|SENT |TREMOR|STORM|SOMETHING IN THE SKY|WINS THE WAR|BREACH/;
-const BANNER_GOOD = /^DEPTH |SILENCED|SILENT|RELIC|COMPLETE|DELIVERED|YOU WIN/;
+  /INBOUND|HEAVY GUNS|RAID|METEOR|BUSTER|TUNNELLER|MINE PLANTED|LAST GENERATOR|SENT |TREMOR|STORM|SOMETHING IN THE SKY|WINS THE WAR|BREACH|GAS!|BIG PUSH|COUNTER-MINE|THEY HEAR/;
+const BANNER_GOOD = /^DEPTH |SILENCED|SILENT|RELIC|COMPLETE|DELIVERED|YOU WIN|REPULSED|RELIEF|SAP BLOWN/;
 function banner(title, sub) {
   const b = document.getElementById('banner');
   const kind = BANNER_BAD.test(title) ? 'bad' : BANNER_GOOD.test(title) || PERKS.some(p => p.name === title) ? 'good' : 'plain';
@@ -264,7 +264,7 @@ const EVENTS = [
     w: 1.5,
     after: 170,
     run() {
-      banner('GAS! GAS! GAS!', 'IT SINKS INTO YOUR WORKINGS — PUMPS VENT IT');
+      banner('GAS! GAS! GAS!', 'IT SINKS INTO YOUR WORKINGS · PUMPS VENT IT');
       game.gasAttacks = (game.gasAttacks || 0) + 1;
       const n = 3 + Math.round(game.intensity);
       for (let k = 0; k < n; k++)

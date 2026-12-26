@@ -2472,3 +2472,430 @@ body.war:has(#banner.show) #objStat {
   color: #ff8d72;
   box-shadow: inset 0 0 0 1px #de5a4088;
 }
+
+/* ================= round 3: the dig-deeper mechanics ================= */
+/* countdown chips (counter-mine, Big Push): red, first in the row, a little larger */
+.oc.cd {
+  height: 23px;
+  margin: -2px 0;
+  padding: 4px 7px 0 5px;
+  font-size: 18px;
+  color: #fff1d0;
+  background: linear-gradient(#d4472d, #8a1f10);
+  box-shadow: inset 0 0 0 1px #000, 0 0 10px #ff4a2a88;
+  position: relative;
+}
+.oc.cd .ic {
+  width: 15px;
+  height: 15px;
+}
+.oc.cd::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #ffd9a0;
+  opacity: 0;
+  animation: flash 1s linear infinite;
+  pointer-events: none;
+}
+.oc.cd.bt::before {
+  inset: -12px -4px -14px -6px;
+}
+/* stratum beside the depth */
+.oc em {
+  font-style: normal;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  margin-left: 3px;
+  color: #b9ad8c;
+}
+.oc em.s1 {
+  color: #e09a78;
+}
+.oc em.s2 {
+  color: #9dbbe0;
+}
+.oc em.s3 {
+  color: #d8c890;
+}
+.oc em.s4 {
+  color: #9fe8a0;
+}
+/* a miner just went down */
+.oc.hit {
+  position: relative;
+  box-shadow: inset 0 0 0 1.5px #ff6a4a, 0 0 10px #ff4a2a99;
+  animation: chipHit 0.4s ease-out 4;
+}
+@keyframes chipHit {
+  40% {
+    transform: scale(1.22);
+  }
+}
+/* the ring on the minimap over a battery that is counting down */
+#miniPing {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+#miniPing::before,
+#miniPing::after {
+  content: '';
+  position: absolute;
+  left: -9px;
+  top: -9px;
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border: 2px solid #ff5a3a;
+  border-radius: 50%;
+  animation: ping 1s ease-out infinite;
+}
+#miniPing::after {
+  animation-delay: 0.5s;
+}
+#hud[hidden] ~ #miniPing,
+body.rival #miniPing {
+  display: none;
+}
+@keyframes ping {
+  from {
+    transform: scale(0.3);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+/* the clock during the Big Push warning */
+#timeStat.push #waveTxt {
+  color: #fff;
+  animation: blink 0.5s steps(2) infinite;
+}
+
+/* boon cards: the family's colour on the card edge and a set plate above TAKE */
+button.perk {
+  --fam: #8a5a2e;
+  --fam-ink: #fff1d0;
+}
+button.perk[data-fam='ore'] {
+  --fam: #a67c1c;
+}
+button.perk[data-fam='iron'] {
+  --fam: #4d5d6b;
+}
+button.perk[data-fam] {
+  box-shadow:
+    inset 0 0 0 1px #0007,
+    inset 0 0 0 4px #e6d6ab,
+    inset 0 0 0 5px var(--fam),
+    0 0 22px #4be0b055,
+    0 10px 22px #000c;
+}
+button.perk small {
+  flex: 1 0 auto;
+}
+.pk-set {
+  align-self: stretch;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  margin: 0 -1px;
+  padding: 6px 4px 5px;
+  border-radius: 3px;
+  color: var(--fam-ink);
+  background: var(--grain), var(--fam);
+  box-shadow: inset 0 0 0 1px #0008, inset 0 1px 0 #fff3;
+  font-family: var(--f-st);
+  font-weight: 700;
+}
+.pk-fam {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pk-fam .ic {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+button.perk .pk-fam b {
+  display: block;
+  min-height: 0;
+  padding: 3px 0 0;
+  font-size: 15px;
+  line-height: 1;
+  letter-spacing: 0.06em;
+}
+.pk-pips {
+  display: flex;
+  gap: 4px;
+}
+.pk-pips i {
+  width: 16px;
+  height: 6px;
+  border-radius: 1px;
+  background: #0006;
+  box-shadow: inset 0 1px 2px #000a;
+}
+.pk-pips i.on {
+  background: #ffe9a0;
+  box-shadow: 0 0 5px #ffe9a0aa;
+}
+.pk-pips i.next {
+  background: #ffe9a066;
+  animation: throb 0.9s ease-in-out infinite;
+}
+button.perk .pk-set small {
+  flex: none;
+  font-family: var(--f-ty);
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.2;
+  color: var(--fam-ink);
+  opacity: 0.92;
+}
+.pk-set.now {
+  margin-top: 9px;
+  box-shadow: inset 0 0 0 1px #0008, 0 0 0 2px #ffe9a0, 0 0 14px #ffd66a;
+}
+.pk-set.had {
+  opacity: 0.75;
+}
+.pk-tag {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-2deg);
+  padding: 3px 6px 0;
+  font-style: normal;
+  font-size: 14px;
+  line-height: 15px;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  color: #2a1d06;
+  background: var(--brass-bg);
+  border-radius: 2px;
+  box-shadow: 0 1px 3px #000a;
+}
+
+/* the relief crew's free hut */
+.rowcard.free {
+  box-shadow:
+    inset 0 1px 0 #ffffff26,
+    inset 0 0 0 1px #000,
+    inset 0 0 0 2.5px #7fc46a,
+    0 2px 5px #0008;
+}
+.rowcard.free .price {
+  padding: 6px 8px 3px 16px;
+  font-size: 22px;
+  line-height: 1;
+  color: #0e2408;
+  text-shadow: 0 1px 0 #fff5;
+  background: var(--grain), linear-gradient(#9fdc86, #5ea34a);
+}
+.price i {
+  display: block;
+  font-style: normal;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+/* game over: twelve tiles, four across */
+.stgrid {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.st b {
+  font-size: 22px;
+}
+.st span {
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+/* attack tray: seven guns */
+#atkTray {
+  gap: 3px;
+  padding-left: calc(var(--sal) + 4px);
+  padding-right: calc(var(--sar) + 4px);
+}
+#atkTray .item b {
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+#atkTray .item i.cost {
+  font-size: 15px;
+  letter-spacing: 0;
+}
+#atkTray .item .ic {
+  width: 26px;
+  height: 26px;
+}
+/* reloading: a breech shutter with a hot edge drains off each card, and the bar above says so with a filling line */
+#atkTray .item::after {
+  background: linear-gradient(0deg, #000c, #000c) 0 0 / 100% calc(100% - 3px) no-repeat, linear-gradient(#ffb060, #ffb060) 0 100% / 100% 3px no-repeat;
+  transform-origin: 50% 0;
+}
+#rivalBar {
+  position: relative;
+}
+#rivalBar.cool {
+  color: #0000;
+}
+#rivalBar.cool::before {
+  content: 'RELOADING';
+  position: absolute;
+  inset: 0;
+  padding-top: 4px;
+  color: #ffcf9a;
+  letter-spacing: 0.22em;
+}
+#rivalBar.cool::after {
+  content: '';
+  position: absolute;
+  left: 22%;
+  right: 22%;
+  bottom: 0;
+  height: 2px;
+  background: #ffb060;
+  transform-origin: 0 50%;
+  animation: fill 2.5s linear both;
+}
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* a rival's page before their first snapshot */
+#rivalWait {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 42%;
+  margin: 0 auto;
+  width: fit-content;
+  max-width: 86vw;
+  padding: 14px 22px 10px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--f-st);
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--grain), linear-gradient(#22231f, #121310);
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 1px #000,
+    inset 0 0 0 2px #ffffff1c,
+    0 8px 22px #000;
+  pointer-events: none;
+}
+#rivalWait b {
+  font-size: 24px;
+  letter-spacing: 0.1em;
+  line-height: 1;
+}
+#rivalWait span {
+  font-size: 15px;
+  letter-spacing: 0.14em;
+  color: var(--amber);
+}
+#rivalWait i {
+  width: 26px;
+  height: 26px;
+  margin-bottom: 4px;
+  box-sizing: border-box;
+  border: 3px solid #ffffff22;
+  border-top-color: var(--amber);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+body:has(#over:not([hidden])) #rivalWait {
+  display: none;
+}
+
+/* Boot Camp card: a compact strip above the tray, clear of the bunker; it steps back while a red banner is up */
+#tut {
+  top: auto;
+  left: calc(var(--sal) + 8px);
+  right: calc(var(--sar) + 8px);
+  bottom: calc(var(--sab) + 98px);
+  padding: 7px 11px 8px;
+  font-size: 15px;
+  line-height: 1.3;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+#tut::before {
+  display: none;
+}
+#tutStep {
+  font-size: 15px;
+  padding-top: 2px;
+}
+#tutBar {
+  margin: 1px 0 5px;
+}
+#tutSkip {
+  pointer-events: auto;
+  min-height: 40px;
+  padding: 7px 11px 6px;
+  font-size: 15px;
+}
+body:has(#banner.bad.show) #tut {
+  opacity: 0.3;
+}
+/* tips sit in the sky strip while the Boot Camp card has the bottom */
+#tut:not([hidden]) ~ #toast {
+  bottom: auto;
+  top: calc(var(--sat) + 84px);
+}
+/* shop rows: level pips sit under the price so seven upgrades fit a tall phone without scrolling */
+.rc-side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+.rc-side .pips {
+  margin: 0 2px 0 0;
+  gap: 3px;
+}
+.rc-side .pips i {
+  width: 11px;
+}
+#upg button.rowcard {
+  min-height: 62px;
+}
+@media (max-width: 380px) {
+  button.perk .pk-fam b {
+    font-size: 14px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+  .pk-fam .ic {
+    width: 14px;
+    height: 14px;
+  }
+}
+/* brass banners: keep long titles clear of the corner rivets */
+#banner.good {
+  padding-left: 20px;
+  padding-right: 20px;
+}

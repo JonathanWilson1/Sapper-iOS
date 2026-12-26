@@ -98,6 +98,24 @@ const [,, tag='a', w='390', h='844', eng='chromium', only=''] = process.argv;
   await p.waitForTimeout(900);
   if (want('26-atk-reload')) await p.screenshot({path:O+'26-atk-reload.png'});
   await p.evaluate(()=>{ netReset(); toMenu(); });
+  // round 3: the dig-deeper mechanics
+  await p.click('#startBtn'); await p.waitForTimeout(300);
+  await p.evaluate(()=>{ for (const gn of gens) gn.hp=1e6, gn.max=1e6; window.__sapper.fast(120); hideNotes(); gold=300; game.deep=150; game.events=4;
+    const b=batteries[0]; b.alert=1; b.cm=120; banner('THEY HEAR YOU DIGGING','BREACH IN 30s OR THEY BLOW YOUR GALLERY'); if (diggers[0]) diggers[0].down=true, diggers[0].downT=9999; hudCache.side=''; window.__sapper.fast(16); });
+  await shot('30-countermine');
+  await p.evaluate(()=>{ hideNotes(); for (const b of batteries) b.alert=0; game.pushAt=game.t+9; game.pushWarned=true; banner('THE BIG PUSH IS COMING','EVERYTHING THEY HAVE — 12 SECONDS'); window.__sapper.fast(16); });
+  await shot('31-push-warning');
+  const bs = [['ENTERING THE BLUE MARL','HARD GOING · GAS POCKETS'],['GAS! GAS! GAS!','IT SINKS INTO YOUR WORKINGS · PUMPS VENT IT'],['COUNTER-MINE!','GALLERY BLOWN IN — DIG BACK, BREACH FASTER'],['PUSH REPULSED','+◆70 · THE GUNS DRAW BREATH — DIG'],['RELIEF CREW ON THE WAY',"NEXT MINERS' HUT IS FREE — TAP ROOM"],['SET COMPLETE — TUNNEL RATS','MINERS MOVE 40% FASTER'],['SAP BLOWN','YOUR MINES GO UP UNDER EVERY RIVAL  +◆60'],['THE BIG PUSH — No. 3','HOLD THE LINE']];
+  for (let k = 0; k < bs.length; k++) {
+    await p.evaluate(([t, s2, k])=>{ game.pushAt=game.t+140; game.pushWarned=false; banner(t, s2); if (k===1) toast('GAS in the workings! Build a PUMP (ROOM) to vent it, or buy GAS MASKS'); if (k===6) toast('ORDERS: dig out to an ENEMY SAP (⚑ on the map) and blow it — that mines every rival'); }, [...bs[k], k]);
+    await shot('32-banner-' + 'abcdefgh'[k]);
+  }
+  await p.evaluate(()=>{ hideNotes(); game.hutFree=100; ITEM.miners.cost=0; gold=30; openRooms(); });
+  await shot('33-rooms-relief');
+  await p.evaluate(()=>{ ITEM.miners.cost=100; game.hutFree=0; show('roomsScr',false); state='play'; perks.crew=true; perks.rich=true; perks.lucky=true; const all=PERKS.splice(0); PERKS.push(...all.filter(k=>perks[k.id] || ['shift','lode','masks'].includes(k.id))); offerPerk(); PERKS.length=0; PERKS.push(...all); });
+  await p.waitForTimeout(900);
+  await shot('34-perk-sets');
+  await p.evaluate(()=>{ show('perkScr',false); state='play'; netReset(); toMenu(); });
   console.log('ERRORS', errs);
   await b.close(); web.close();
 })().catch(e=>{console.error(e);process.exit(1)});

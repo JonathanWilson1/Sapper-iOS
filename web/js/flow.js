@@ -189,12 +189,15 @@ function gameOver() {
       tile(fmtT(t), game.won ? 'WON IN' : 'HELD') +
       tile(game.deep, 'DEPTH') +
       tile(`${game.bat}/4`, 'BATTERIES') +
+      tile(game.pushes || 0, 'PUSHES') +
       tile(game.events, 'WAVES') +
       tile(game.kills, 'RAIDERS') +
+      tile(game.raids + game.barrages + game.meteors, 'ATTACKS') +
+      tile(game.cmBlown || 0, 'CAVE-INS') +
       tile('◆' + game.mined.toLocaleString(), 'MINED') +
       tile(game.relics, 'RELICS') +
-      tile(game.meteors, 'METEORS') +
-      tile(game.raids + game.barrages, 'ATTACKS') +
+      tile(game.sets || 0, 'SETS') +
+      tile(game.vented ? Math.round(game.vented / 10) * 10 : 0, 'GAS VENTED') +
       `</div>` +
       awardXP(sc);
     $('over').firstElementChild.scrollTop = 0;

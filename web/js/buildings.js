@@ -369,11 +369,11 @@ function updateDrills() {
 const up = { atk: 0, shovel: 0, drill: 0, gen: 0, armour: 0, mg: 0, pump: 0, masks: 0 };
 const UPGRADES = [
   { id: 'shovel', name: 'SHARPER SHOVELS', desc: 'Your miners dig 40% faster', costs: [60, 140, 260] },
-  { id: 'drill', name: 'DRILL BITS', desc: 'Bites through harder strata — each level opens up the next layer down', costs: [80, 200, 420, 700] },
+  { id: 'drill', name: 'DRILL BITS', desc: 'Deep strata blunt the bit. Each level wins the speed back', costs: [80, 200, 420, 700] },
   { id: 'gen', name: 'TUNED DYNAMOS', desc: 'All generators +25% output', costs: [120, 240, 400] },
   { id: 'armour', name: 'STEEL PLATING', desc: 'Generators +40 strength, fully repaired', costs: [120, 260] },
   { id: 'mg', name: 'BELT FEED', desc: 'MG nests fire twice as fast', costs: [100] },
-  { id: 'pump', name: 'BIG PUMPS', desc: 'Pumps drain water and vent gas twice as fast, further', costs: [80] },
+  { id: 'pump', name: 'BIG PUMPS', desc: 'Pumps drain and vent twice as fast, and reach further', costs: [80] },
   { id: 'masks', name: 'GAS MASKS', desc: 'Gas no longer hurts your miners', costs: [140] },
   {
     id: 'atk',
@@ -414,8 +414,8 @@ function renderUpgrades(bought) {
       return (
         `<button class="rowcard${max ? ' max' : gold < cost ? ' poor' : ''}${bought === u.id ? ' bought' : ''}" data-up="${u.id}"${max ? ' disabled' : ''}>` +
         `<span class="rc-ic">${upIcon(u.id)}</span>` +
-        `<span class="rc-main"><b>${u.name}</b><small>${u.desc}</small><span class="pips">${'<i class="on"></i>'.repeat(lv)}${'<i></i>'.repeat(u.costs.length - lv)}</span></span>` +
-        `<span class="price">${max ? 'MAX' : '◆' + cost}</span></button>`
+        `<span class="rc-main"><b>${u.name}</b><small>${u.desc}</small></span>` +
+        `<span class="rc-side"><span class="price">${max ? 'MAX' : '◆' + cost}</span><span class="pips">${'<i class="on"></i>'.repeat(lv)}${'<i></i>'.repeat(u.costs.length - lv)}</span></span></button>`
       );
     })
     .join('');
@@ -454,9 +454,14 @@ function openRooms() {
   state = 'paused';
   $('roomGold').textContent = '◆ ' + Math.floor(gold);
   $('roomList').innerHTML = ROOMDEFS.map(
-    r =>
-      `<button class="rowcard${gold < ITEM[r.id].cost ? ' poor' : ''}" data-room="${r.id}"><span class="rc-ic">${icon(r.id)}</span>` +
-      `<span class="rc-main"><b>${r.name}</b><small>${r.desc}</small></span><span class="price">◆${ITEM[r.id].cost}</span></button>`
+    r => {
+      const free = r.id === 'miners' && game.hutFree; // every hut lost: the relief crew's hut costs nothing
+      return (
+        `<button class="rowcard${free ? ' free' : gold < ITEM[r.id].cost ? ' poor' : ''}" data-room="${r.id}"><span class="rc-ic">${icon(r.id)}</span>` +
+        `<span class="rc-main"><b>${r.name}</b><small>${free ? 'Relief crew standing by: this hut is free' : r.desc}</small></span>` +
+        `<span class="price">${free ? 'FREE<i>RELIEF CREW</i>' : '◆' + ITEM[r.id].cost}</span></button>`
+      );
+    }
   ).join('');
   show('roomsScr', true);
 }
@@ -481,7 +486,7 @@ function updateRooms() {
     if (game.noHut >= 12 && ITEM.miners.cost > 0) {
       game.hutFree = ITEM.miners.cost;
       ITEM.miners.cost = 0;
-      banner('RELIEF CREW ON THE WAY', "YOUR NEXT MINERS' HUT IS FREE — ROOM → MINERS' HUT");
+      banner('RELIEF CREW ON THE WAY', "NEXT MINERS' HUT IS FREE — TAP ROOM");
     }
   } else if (tick % 60 === 0) game.noHut = 0;
   for (let k = rooms.length - 1; k >= 0; k--) {
