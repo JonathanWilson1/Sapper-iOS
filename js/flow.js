@@ -38,6 +38,8 @@ function startDemo() {
   resetEntities();
   genWorld((Math.random() * 1e9) | 0);
   buildBase(true);
+  placeFinds(false);
+  computeSupport();
   game.t = 0;
   cam.y = -10;
   cam.x = 0;
@@ -74,6 +76,8 @@ function startGame(opts = {}) {
   drand = game.daily || opts.war ? mulberry(sd ^ 0x5eed) : Math.random;
   genWorld(sd);
   buildBase(false);
+  placeFinds(!opts.war);
+  computeSupport();
   Object.assign(game, {
     t: 0,
     tOffset: 0,
@@ -90,7 +94,16 @@ function startGame(opts = {}) {
     props: 0,
     drillTaps: 0,
     concrete: 0,
+    deep: 0,
+    depthMark: 0,
+    relics: 0,
+    bat: 0,
+    loot: 0,
+    won: false,
+    sawCrate: false,
+    sawDud: false,
   });
+  ITEM.prop.cost = 10;
   for (const k in up) up[k] = 0;
   for (const r of ROOMDEFS) ITEM[r.id].cost = ITEM[r.id].base;
   resetCapture();
@@ -100,7 +113,7 @@ function startGame(opts = {}) {
   tut.i = 0;
   tut.moved = 0;
   tut.sawUpg = false;
-  gold = 140;
+  gold = 140 + (opts.war || opts.daily ? 0 : rankGold());
   ITEM.gen.cost = 100;
   drawMode = false;
   state = 'play';
@@ -124,6 +137,8 @@ function startGame(opts = {}) {
     [33, 'Tap a GENERATOR to overcharge it: double ◆ for 20s, but it sparks fires.'],
     [20, 'More GENERATORs = more ◆. Shallow pays best, but that is where shells land.'],
     [26, 'Earth and CONCRETE absorb blasts.'],
+    [48, 'ORDERS: tunnel out to the ENEMY BATTERIES at the map edges (⚑ on the map) and blow them up. Silence all four to win.'],
+    [70, 'Something glows down in the earth. Relics from the last war grant a boon — dig one up.'],
   ];
   if (!opts.war && !tut.on) banner('PROTECT YOUR GENERATORS', 'LOSE THEM ALL AND THE LINE FALLS');
   if (tut.on) {
@@ -142,7 +157,8 @@ function gameOver() {
     checkWinner();
     if (net.view !== 'me') setView('me');
   }
-  haptic('error');
+  haptic(game.won ? 'heavy' : 'error');
+  $('overTitle').textContent = game.won ? 'VICTORY — THE GUNS ARE SILENT' : 'THE LINE HAS FALLEN';
   $('banner').style.opacity = 0;
   $('toast').style.opacity = 0;
   show('tut', false);
@@ -160,13 +176,16 @@ function gameOver() {
     const snap = document.createElement('canvas');
     snap.width = cv.width;
     snap.height = cv.height;
-    snap.getContext('2d').drawImage(cv, 0, 0);
+    grabScreen(snap.getContext('2d'));
     state = 'over';
     sfx.rain(false);
     $('overStats').innerHTML =
       (game.daily ? `<p><em>DAILY CHALLENGE · ${todayLabel()}</em></p>` : '') +
       `<div class="bigscore">${sc.toLocaleString()}</div><p>${isBest ? '<em>NEW BEST' + (game.daily ? ' TODAY' : ' SCORE') + '</em>' : 'BEST ' + (game.daily ? 'TODAY ' : '') + bestScore.toLocaleString()}</p>` +
-      `<p>HELD FOR <em>${fmtT(t)}</em></p><p><em>${game.meteors}</em> METEOR STRIKES · <em>${game.raids}</em> RAIDS · <em>${game.barrages}</em> BARRAGES</p><p><em>${game.kills}</em> RAIDERS STOPPED · <em>◆${game.mined.toLocaleString()}</em> MINED</p>`;
+      (game.won ? `<p><em>WON IN ${fmtT(t)}</em></p>` : '') +
+      `<p>HELD FOR <em>${fmtT(t)}</em> · DEPTH <em>${game.deep}</em></p><p><em>${game.bat}</em>/4 BATTERIES · <em>${game.relics}</em> RELICS</p><p><em>${game.meteors}</em> METEOR STRIKES · <em>${game.raids}</em> RAIDS · <em>${game.barrages}</em> BARRAGES</p><p><em>${game.kills}</em> RAIDERS STOPPED · <em>◆${game.mined.toLocaleString()}</em> MINED</p>`;
+    $('overStats').innerHTML += awardXP(sc);
+    updateBest();
     buildShareCard(snap, sc, t);
     buildShareGif(sc, t);
     show('over', true);
@@ -184,6 +203,10 @@ function scoreOf() {
     game.events * 100 +
     game.kills * 25 +
     game.meteors * 150 +
-    Math.floor(game.mined / 2)
+    Math.floor(game.mined / 2) +
+    (game.relics || 0) * 200 +
+    (game.bat || 0) * 500 +
+    (game.deep || 0) * 3 +
+    (game.won ? 5000 + Math.max(0, 1500 - Math.floor(game.t)) * 4 : 0)
   );
 }

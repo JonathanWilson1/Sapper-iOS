@@ -204,7 +204,6 @@ function haptic(kind) {
 }
 
 // ---------- UI
-const $ = id => document.getElementById(id);
 function toast(msg) {
   const t = $('toast');
   t.textContent = msg;

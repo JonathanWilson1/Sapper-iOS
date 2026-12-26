@@ -19,6 +19,7 @@ body {
   font-family: ui-monospace, Menlo, 'Courier New', monospace;
   color: var(--ink);
 }
+#gl,
 #c {
   position: fixed;
   inset: 0;
@@ -493,4 +494,43 @@ body.war #banner {
   background:
     repeating-linear-gradient(#0000 0 2px, #0000000d 2px 3px),
     radial-gradient(ellipse at center, #0000 55%, #0008 100%);
+}
+
+#objStat {
+  position: fixed;
+  right: 6px;
+  top: calc(env(safe-area-inset-top) + 152px);
+  z-index: 5;
+  font-size: 14px;
+  font-weight: bold;
+  color: #f0d68a;
+  text-shadow: 0 1px 0 #000, 0 0 4px #000;
+  padding: 4px 2px;
+  white-space: pre;
+  text-align: right;
+}
+#hud[hidden] ~ #objStat {
+  display: none;
+}
+#perkList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+button.perk {
+  text-align: left;
+  padding: 12px 14px;
+  border-color: #c8a24a;
+  background: #2a2012;
+}
+button.perk b {
+  display: block;
+  color: #f0d68a;
+  letter-spacing: 1px;
+  font-size: 16px;
+}
+button.perk small {
+  font-size: 14px;
+  opacity: 0.9;
 }

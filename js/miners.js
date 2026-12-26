@@ -46,6 +46,8 @@ function digCell(i) {
   hp[i] = 0;
   mark[i] = 0;
   game.dug++;
+  if (t >= CRATE) findDug(t, x, y);
+  if (y - SKY > (game.deep || 0)) game.deep = y - SKY;
   if (x > 0) secret[i - 1] = 0;
   if (x < W - 1) secret[i + 1] = 0;
   if (y > 0) secret[i - W] = 0;
@@ -337,16 +339,16 @@ function updateDiggers() {
   for (const r of rooms)
     if (r.kind === 'miners') {
       const crew = diggers.filter(d => d.hut === r).length;
-      if (crew < DIGGERS_PER_HUT) {
+      if (crew < crewSize()) {
         r.respawn = (r.respawn || 0) + 1;
         if (r.respawn > (r.fresh ? 1 : 60 * 20)) {
           r.respawn = 0;
           spawnDigger(r);
-          if (crew + 1 >= DIGGERS_PER_HUT) r.fresh = false;
+          if (crew + 1 >= crewSize()) r.fresh = false;
         }
       }
     }
-  const speed = 1 + 0.4 * up.shovel;
+  const speed = (1 + 0.4 * up.shovel) * (perks.crew ? 1.3 : 1);
   let idle = 0;
   for (let k = diggers.length - 1; k >= 0; k--) {
     const d = diggers[k],
@@ -412,7 +414,7 @@ function updateDiggers() {
       d.path = [];
       d.digging = false;
       d.down = true;
-      d.downT = 45 * 60;
+      d.downT = 45 * 60 * (perks.rations ? 3 : 1);
       d.hp = 1;
       d.assigned = null;
       d.carried = false;

@@ -1,0 +1,365 @@
+// SAPPER — deep.js
+// What makes digging down worth it: buried finds (crates, duds, relics and the boons they grant),
+// the enemy batteries you tunnel out to and blow up, depth milestones, and your rank between games.
+// Loaded as a plain <script> in the order listed in index.html; all files share one global scope.
+'use strict';
+
+// ---------- boons: dig up a relic, choose one of three
+let perks = {};
+const PERKS = [
+  { id: 'crew', name: 'VETERAN CREW', desc: 'Miners dig 30% faster' },
+  { id: 'shift', name: 'SECOND SHIFT', desc: "Every Miners' Hut holds 3 more miners" },
+  { id: 'rich', name: 'RICH SEAMS', desc: 'All ore pays 40% more' },
+  { id: 'lucky', name: 'LUCKY STRIKE', desc: 'Four times the chance of a ◆40 nugget' },
+  { id: 'deep', name: 'SEALED DYNAMOS', desc: 'The Glow saps generators half as much' },
+  { id: 'plate', name: 'BOILER PLATE', desc: 'Generators +50 strength, fully repaired' },
+  { id: 'shelter', name: 'DEEP SHELTERS', desc: 'Generators take 30% less damage' },
+  { id: 'cool', name: 'COLD RUNNING', desc: 'Overcharging no longer sparks fires or wears the generator' },
+  { id: 'timber', name: 'TIMBER YARD', desc: 'Props are free' },
+  { id: 'salvage', name: 'SALVAGE PARTY', desc: '+◆25 after every wave' },
+  { id: 'flak', name: 'COUNTER-BATTERY', desc: 'The steady shelling between waves comes a third less often' },
+  { id: 'rations', name: 'IRON RATIONS', desc: 'Wounded miners hold on three times as long' },
+];
+const crewSize = () => DIGGERS_PER_HUT + (perks.shift ? 3 : 0);
+let perkQueue = 0;
+function offerPerk() {
+  const pool = PERKS.filter(p => !perks[p.id]);
+  if (!pool.length) {
+    gold += 150;
+    toast('Relic sold for ◆150');
+    return;
+  }
+  if (state !== 'play') {
+    perkQueue++; // another screen is open: offer it when play resumes
+    return;
+  }
+  const pick = [];
+  while (pick.length < 3 && pool.length) pick.push(pool.splice((drand() * pool.length) | 0, 1)[0]);
+  $('perkList').innerHTML = pick
+    .map(p => `<button class="perk" data-perk="${p.id}"><b>${p.name}</b><small>${p.desc}</small></button>`)
+    .join('');
+  state = 'paused';
+  show('perkScr', true);
+  sfx.coin();
+  haptic('medium');
+}
+function takePerk(id) {
+  const p = PERKS.find(p => p.id === id);
+  if (!p || perks[id]) return;
+  perks[id] = true;
+  if (id === 'plate')
+    for (const gn of gens) {
+      gn.max += 50;
+      gn.hp = gn.max;
+    }
+  if (id === 'deep') for (const gn of gens) gn.rate = genRate(gn.x + GEN_W / 2, gn.y + GEN_H);
+  if (id === 'timber') {
+    ITEM.prop.cost = 0;
+    buildTray();
+  }
+  show('perkScr', false);
+  state = 'play';
+  last = performance.now();
+  banner(p.name, p.desc.toUpperCase());
+  sfx.thunk();
+  if (perkQueue > 0) {
+    perkQueue--;
+    schedule(1.5, offerPerk);
+  }
+}
+
+// ---------- buried finds, scattered by the map seed so everyone on the same map digs up the same things
+let relics = [],
+  duds = [],
+  batteries = [],
+  blasts = [];
+function clearFinds() {
+  relics = [];
+  duds = [];
+  batteries = [];
+  blasts = [];
+  perks = {};
+  perkQueue = 0;
+}
+function placeFinds(withBatteries) {
+  clearFinds();
+  const r = mulberry((seed ^ 0x5a99e4) >>> 0);
+  const O = OX,
+    baseTop = SKY,
+    baseBot = surfOrig[58 + O + 7] + 40;
+  const inBase = (x, y) => x > 20 + O && x < 110 + O && y < baseBot;
+  const earth = (x, y, w, h) => {
+    for (let yy = y; yy < y + h; yy++)
+      for (let xx = x; xx < x + w; xx++) {
+        if (!inB(xx, yy)) return false;
+        const t = g[yy * W + xx];
+        if (t !== SOIL && t !== ROCK && t !== SAND && t !== GOLD) return false;
+      }
+    return true;
+  };
+  const tryPut = (n, w, h, y0, y1, fn) => {
+    for (let k = 0, made = 0; k < n * 30 && made < n; k++) {
+      const x = 12 + ((r() * (W - 24 - w)) | 0),
+        y = (y0 + r() * (y1 - y0)) | 0;
+      if (inBase(x, y) || inBase(x + w, y) || !earth(x - 1, y - 1, w + 2, h + 2)) continue;
+      fn(x, y);
+      made++;
+    }
+  };
+  // supply crates from the last war
+  tryPut(16, 3, 2, baseTop + 22, H - 12, (x, y) => fillRect(x, y, 3, 2, CRATE));
+  // duds: shells that never went off. Safe to dig out; a blast nearby sets them off
+  tryPut(12, 2, 3, baseTop + 8, baseTop + 170, (x, y) => {
+    fillRect(x, y, 2, 3, DUD);
+    duds.push({ x, y });
+  });
+  // relics: one in each band of depth, ringed with gold so the glow has something to catch
+  for (let band = 0; band < 5; band++) {
+    const y0 = SKY + 58 + band * 72;
+    tryPut(1, 2, 2, y0, Math.min(H - 14, y0 + 44), (x, y) => {
+      for (let yy = y - 2; yy < y + 4; yy++)
+        for (let xx = x - 2; xx < x + 4; xx++)
+          if (inB(xx, yy) && hash2(xx, yy, seed + 91) < 0.55 && g[yy * W + xx] !== E)
+            g[yy * W + xx] = hash2(xx, yy, seed + 92) < 0.5 ? GOLD : ROCK;
+      fillRect(x, y, 2, 2, RELIC);
+      relics.push({ x, y });
+    });
+  }
+  // enemy batteries: a gun pit dug into each edge of the map, two a side
+  if (!withBatteries) return;
+  const BW = 9,
+    BH = 6;
+  for (const side of [-1, 1])
+    for (let n = 0; n < 2; n++) {
+      const x0 = side < 0 ? 0 : W - BW,
+        col = side < 0 ? 4 : W - 5,
+        fy = surfOrig[col] + (n ? 150 + ((r() * 40) | 0) : 52 + ((r() * 26) | 0));
+      for (let y = fy - BH - 5; y <= fy + 4; y++)
+        for (let x = x0 - 4; x < x0 + BW + 4; x++) {
+          if (!inB(x, y)) continue;
+          const i = y * W + x,
+            inside = x >= x0 && x < x0 + BW && y > fy - BH && y <= fy;
+          if (inside) {
+            g[i] = E;
+            bgc[i] = 1;
+            if (y === fy - BH + 1 || x === x0 || x === x0 + BW - 1) prop[i] = 1;
+          } else if (g[i] === WATER || g[i] === SAND || g[i] === E) {
+            g[i] = SOIL;
+            bgc[i] = 1;
+          }
+          hp[i] = 0;
+        }
+      fillRect(x0, fy + 1, BW, 1, CONC);
+      batteries.push({ side, x: x0, y: fy, w: BW, h: BH, done: false, fuse: 0, fire: 0 });
+    }
+}
+// a miner has dug one cell of a find
+function findDug(t, x, y) {
+  if (t === CRATE) {
+    const v = 9 + Math.round(Math.min(1, Math.max(0, y - SKY) / 300) * 11);
+    gold += v;
+    game.loot = (game.loot || 0) + v;
+    popup(x, y, '+' + v);
+    sfx.coin();
+    if (!game.sawCrate) {
+      game.sawCrate = true;
+      toast('A supply crate from the last war — dig it all out');
+    }
+  } else if (t === DUD) {
+    const d = duds.find(d => x >= d.x && x < d.x + 2 && y >= d.y && y < d.y + 3);
+    let left = 0;
+    if (d) for (let yy = d.y; yy < d.y + 3; yy++) for (let xx = d.x; xx < d.x + 2; xx++) if (g[yy * W + xx] === DUD && !(xx === x && yy === y)) left++;
+    if (!left) {
+      if (d) duds.splice(duds.indexOf(d), 1);
+      gold += 30;
+      popup(x, y, 'DEFUSED +30');
+      sfx.coin();
+    }
+  } else if (t === RELIC) {
+    const rl = relics.find(rl => x >= rl.x && x < rl.x + 2 && y >= rl.y && y < rl.y + 2);
+    if (!rl) return;
+    relics.splice(relics.indexOf(rl), 1);
+    for (let yy = rl.y; yy < rl.y + 2; yy++) for (let xx = rl.x; xx < rl.x + 2; xx++) if (g[yy * W + xx] === RELIC) g[yy * W + xx] = E;
+    game.relics = (game.relics || 0) + 1;
+    flashes.push({ x: rl.x + 1, y: rl.y + 1, r: 26, life: 26, max: 26, cold: true });
+    for (let k = 0; k < 40; k++) {
+      const a = rand() * 6.28,
+        sp = 0.1 + rand() * 0.5;
+      particles.push({ x: rl.x + 1, y: rl.y + 1, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 70, max: 70, k: 'glow' });
+    }
+    banner('RELIC UNEARTHED', 'CHOOSE A BOON');
+    schedule(0.9, offerPerk);
+  }
+}
+// a blast has broken a dud open: it goes off a moment later, and takes its neighbours with it
+function dudHit(x, y) {
+  const d = duds.find(d => x >= d.x && x < d.x + 2 && y >= d.y && y < d.y + 3);
+  if (!d) return;
+  duds.splice(duds.indexOf(d), 1);
+  blasts.push({ x: d.x + 1, y: d.y + 1.5, at: tick + 10 + ((rand() * 14) | 0), d });
+}
+
+// ---------- enemy batteries
+function nearestBattery() {
+  const cx = cam.x + cv.width / scale / 2,
+    cy = cam.y + viewRows() / 2;
+  let best = null,
+    bd = 1e9;
+  for (const b of batteries) {
+    if (b.done) continue;
+    const d = Math.hypot(b.x + b.w / 2 - cx, b.y - cy);
+    if (d < bd) {
+      bd = d;
+      best = b;
+    }
+  }
+  return best;
+}
+function blowBattery(b) {
+  b.done = true;
+  game.bat = (game.bat || 0) + 1;
+  const cx = b.x + b.w / 2,
+    cy = b.y - 2;
+  explode(cx, cy, 9, { fire: 1 });
+  schedule(0.35, () => explode(cx + b.side * -2, cy - 1, 7, { fire: 1 }));
+  schedule(0.7, () => explode(cx, cy, 11, { fire: 1 }));
+  const left = batteries.filter(b => !b.done).length,
+    pay = 100 + 40 * game.bat;
+  gold += pay;
+  popup(cx, cy - 6, '+' + pay);
+  // the guns need time to re-lay: a ceasefire, and a lighter war from here on
+  game.nextEvent = Math.max(game.nextEvent, game.t + 35);
+  game.harassAt = Math.max(game.harassAt, game.t + 35);
+  haptic('heavy');
+  if (left) banner('BATTERY SILENCED', `${left} LEFT — THE GUNS FALL QUIET FOR NOW  +◆${pay}`);
+  else {
+    banner('THE GUNS FALL SILENT', 'EVERY BATTERY DESTROYED');
+    game.won = true;
+    schedule(2.2, gameOver);
+  }
+}
+function updateDeep() {
+  // duds cooking off
+  for (let k = blasts.length - 1; k >= 0; k--)
+    if (tick >= blasts[k].at) {
+      const b = blasts.splice(k, 1)[0];
+      for (let yy = b.d.y; yy < b.d.y + 3; yy++) for (let xx = b.d.x; xx < b.d.x + 2; xx++) if (g[yy * W + xx] === DUD) g[yy * W + xx] = E;
+      explode(b.x, b.y, 9, { fire: 0.6 });
+      if (state === 'play' && !game.sawDud) {
+        game.sawDud = true;
+        toast('A buried dud went up! Dig them out before the shells find them');
+      }
+    }
+  if (state !== 'play') return;
+  if (tick % 15 === 0) {
+    for (const b of batteries) {
+      if (b.done) continue;
+      if (b.fire > 0) b.fire--;
+      if (b.fuse) {
+        if (--b.fuse <= 0) blowBattery(b);
+        continue;
+      }
+      // breached: the wall between your gallery and the gun pit is open, and one of your miners is there to lay the charge
+      const wx = b.side < 0 ? b.x + b.w : b.x - 1;
+      let open = false;
+      for (let y = b.y - b.h + 1; y <= b.y; y++) if (!SOLID[g[y * W + wx]]) open = true;
+      if (open && diggers.some(d => !d.down && Math.abs(d.x - wx) < 16 && Math.abs(d.y - b.y) < 12)) {
+        b.fuse = 16; // × 15 ticks = 4 s
+        banner('BREACH!', 'CHARGE LAID — STAND CLEAR');
+        sfx.thunk();
+        haptic('medium');
+      }
+    }
+    // depth milestones
+    const d = game.deep || 0,
+      nextM = ((game.depthMark || 0) + 1) * 50;
+    if (d >= nextM) {
+      game.depthMark = (game.depthMark || 0) + 1;
+      const pay = 15 + game.depthMark * 10,
+        names = { 1: 'THE RED CLAY', 3: 'BLUE MARL', 5: 'THE OLD FRONT', 7: 'THE GLOW' };
+      gold += pay;
+      banner(`DEPTH ${nextM}`, (names[game.depthMark] ? names[game.depthMark] + ' — ' : '') + `+◆${pay}`);
+      sfx.coin();
+    }
+    const o = $('objStat');
+    if (o) {
+      const left = batteries.filter(b => !b.done).length,
+        txt = (batteries.length ? `⚑ ${batteries.length - left}/${batteries.length}` : '') + (game.relics ? `  ★${game.relics}` : '');
+      if (o.textContent !== txt) o.textContent = txt;
+    }
+  }
+}
+// lit sprites for the things in this file (called from drawEntities)
+function drawDeep() {
+  for (const b of batteries) {
+    const fl = b.y,
+      gx = b.side < 0 ? b.x + 1 : b.x + b.w - 7,
+      dir = -b.side; // the gun points away from your lines, at the sky
+    if (b.done) {
+      px(gx, fl - 1, 6, 1, '#1a1612');
+      px(gx + 2, fl - 2, 2, 1, '#2a2420');
+      continue;
+    }
+    const rec = b.fire > 0 ? 0.5 : 0;
+    px(gx + 1, fl - 1, 4, 1, '#2c3028'); // carriage
+    px(gx + 0.5, fl - 0.6, 1.2, 1.2, '#15130f');
+    px(gx + 4.2, fl - 0.6, 1.2, 1.2, '#15130f'); // wheels
+    for (let k = 0; k < 5; k++) px(gx + 2.5 + dir * (k * 0.8 - rec), fl - 2 - k * 0.7, 1, 0.8, '#3c4236'); // barrel
+    px(gx + 2, fl - 2.2, 2, 1.2, '#4a5040'); // breech
+    const sx = b.side < 0 ? b.x + 6 : b.x + 1;
+    for (let k = 0; k < 2; k++) {
+      // crew in field grey
+      const x = sx + k * 1.6,
+        bob = ((tick >> 4) + k) & 1 ? 0 : 0.2;
+      px(x, fl - 3.6 + bob, 1, 0.5, '#3d4436');
+      px(x + 0.1, fl - 3.1 + bob, 0.8, 0.8, '#b8906a');
+      px(x, fl - 2.3 + bob, 1, 1.4, '#5c6650');
+      px(x + 0.1, fl - 0.9, 0.35, 1, '#2c3226');
+      px(x + 0.55, fl - 0.9, 0.35, 1, '#3a4232');
+    }
+    px(b.x + b.w / 2 - 0.3, b.y - b.h + 2, 0.7, 0.7, b.fuse ? ((tick >> 2) & 1 ? '#ff4030' : '#601010') : '#c8402a'); // red lamp
+    if (state === 'play' && !capThis) {
+      if (b.fuse) wlabel(`${Math.ceil(b.fuse / 4)}`, b.x + b.w / 2, b.y - b.h - 1, '#ff5040', 4, 16, true);
+      else wlabel('ENEMY BATTERY', b.x + b.w / 2 + (b.side < 0 ? 9 : -9), b.y - b.h - 1, '#e0705a', 2.4, 12, true);
+    }
+  }
+}
+
+// ---------- rank: every game adds its score to your service record
+const RANKS = [
+  ['PRIVATE', 0],
+  ['LANCE CORPORAL', 2500],
+  ['CORPORAL', 7000],
+  ['SERGEANT', 15000],
+  ['STAFF SERGEANT', 30000],
+  ['SERGEANT MAJOR', 55000],
+  ['LIEUTENANT', 90000],
+  ['CAPTAIN', 150000],
+  ['MAJOR', 240000],
+  ['COLONEL', 400000],
+];
+const getXP = () => +(localStorage.getItem('sapper.xp') || 0);
+function rankOf(xp) {
+  let k = 0;
+  while (k + 1 < RANKS.length && xp >= RANKS[k + 1][1]) k++;
+  return k;
+}
+const rankGold = () => Math.min(80, rankOf(getXP()) * 10); // a little extra kit at the start for old hands
+function rankLine() {
+  const xp = getXP(),
+    k = rankOf(xp),
+    nx = RANKS[k + 1];
+  return `${RANKS[k][0]}` + (nx ? ` · ${xp.toLocaleString()} / ${nx[1].toLocaleString()}` : ` · ${xp.toLocaleString()}`);
+}
+function awardXP(sc) {
+  const before = getXP(),
+    after = before + sc;
+  localStorage.setItem('sapper.xp', after);
+  if (game.won) localStorage.setItem('sapper.wins', +(localStorage.getItem('sapper.wins') || 0) + 1);
+  const a = rankOf(before),
+    b = rankOf(after);
+  return (
+    (b > a ? `<p><em>PROMOTED TO ${RANKS[b][0]}</em> · +◆${Math.min(80, b * 10)} at the start of every game</p>` : '') +
+    `<p class="small">${rankLine()}</p>`
+  );
+}

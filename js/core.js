@@ -3,7 +3,8 @@
 // Loaded as a plain <script> in the order listed in index.html; all files share one global scope.
 'use strict';
 
-const BUILD = '20261127180600'; // stamped by scripts/deploy.sh
+const BUILD = '20261226172534'; // stamped by scripts/deploy.sh
+const $ = id => document.getElementById(id);
 // =====================================================================
 //  SAPPER — falling-sand bunker survival.  Single file, no network.
 // =====================================================================
@@ -31,16 +32,19 @@ const E = 0,
   LAMP = 16;
 const DRILL = 17,
   ROOM = 18,
-  DOOR = 19;
-const NT = 20;
+  DOOR = 19,
+  CRATE = 20, // buried supply crate
+  RELIC = 21, // something from the last war, glowing
+  DUD = 22; // an unexploded shell
+const NT = 23;
 const SOLID = new Uint8Array(NT).fill(1);
 SOLID[E] = 0;
 SOLID[WATER] = 0;
 SOLID[FIRE] = 0;
 //            E  SOIL SAND ROCK WATR TIMB BAGS CONC GOLD RUBB FIRE HQ  PUMP MG   BED GRAS LAMP
-const RES = [0, 1, 0.8, 2.5, 0.4, 1.5, 3.5, 6, 2.5, 0.6, 0, 5, 3, 3, 99, 1, 0.5, 3, 3, 4];
-const HARD = [0, 0, 0, 2.5, 0, 1, 2.5, 5.5, 2.5, 0, 0, 99, 3, 3, 999, 0, 0, 2, 2.5, 4];
-const DIGT = [0, 3, 2, 22, 0, 0, 0, 25, 4, 2, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0];
+const RES = [0, 1, 0.8, 2.5, 0.4, 1.5, 3.5, 6, 2.5, 0.6, 0, 5, 3, 3, 99, 1, 0.5, 3, 3, 4, 1, 99, 2];
+const HARD = [0, 0, 0, 2.5, 0, 1, 2.5, 5.5, 2.5, 0, 0, 99, 3, 3, 999, 0, 0, 2, 2.5, 4, 0.5, 999, 1.5];
+const DIGT = [0, 3, 2, 22, 0, 0, 0, 25, 4, 2, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 5, 40, 14];
 const SUPPORTS = new Uint8Array(NT);
 SUPPORTS[TIMBER] = 1;
 SUPPORTS[CONC] = 1;
@@ -164,6 +168,9 @@ const PAL = {
   [ROOM]: [92, 82, 62, 8],
   [DOOR]: [96, 100, 104, 6],
   [FIRE]: [255, 140, 40, 0],
+  [CRATE]: [128, 94, 52, 10],
+  [RELIC]: [150, 235, 215, 0],
+  [DUD]: [96, 98, 90, 8],
 };
 const palR = new Uint8Array(NT * 8),
   palG = new Uint8Array(NT * 8),
