@@ -316,11 +316,13 @@ function drawDeep() {
       px(x + 0.55, fl - 0.9, 0.35, 1, '#3a4232');
     }
     px(b.x + b.w / 2 - 0.3, b.y - b.h + 2, 0.7, 0.7, b.fuse ? ((tick >> 2) & 1 ? '#ff4030' : '#601010') : '#c8402a'); // red lamp
-    if (state === 'play' && !capThis) {
-      if (b.fuse) wlabel(`${Math.ceil(b.fuse / 4)}`, b.x + b.w / 2, b.y - b.h - 1, '#ff5040', 4, 16, true);
-      else wlabel('ENEMY BATTERY', b.x + b.w / 2 + (b.side < 0 ? 9 : -9), b.y - b.h - 1, '#e0705a', 2.4, 12, true);
-    }
+    batteryLabel(b);
   }
+}
+function batteryLabel(b) {
+  if (state !== 'play' || capThis) return;
+  if (b.fuse) wlabel(`${Math.ceil(b.fuse / 4)}`, b.x + b.w / 2, b.y - b.h - 1, '#ff5040', 4, 16, true);
+  else wlabel('ENEMY BATTERY', b.x + b.w / 2 + (b.side < 0 ? 9 : -9), b.y - b.h - 1, '#e0705a', 2.4, 12, true);
 }
 
 // ---------- rank: every game adds its score to your service record

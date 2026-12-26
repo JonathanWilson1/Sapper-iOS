@@ -3,7 +3,7 @@ const { chromium } = require('playwright-core');
 (async () => {
   const b = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true });
   const p = await b.newPage(); const errs=[]; p.on('pageerror', e=>errs.push(e.message));
-  await p.goto('file:///Users/jonathanwilson/Developer/Sapper-iOS/web/index.html');
+  await p.goto('file://' + require('path').resolve(__dirname, '../web/index.html'));
   await p.evaluate(()=>localStorage.setItem('sapper.tut','1')); await p.waitForTimeout(300); await p.click('#startBtn');
   const r = await p.evaluate(() => { game.nextEvent=1e9; game.harassAt=1e9; const gn=gens[0];
     const x0=gn.x-14, y0=gn.y+GEN_H-1;           // the chamber floor and below

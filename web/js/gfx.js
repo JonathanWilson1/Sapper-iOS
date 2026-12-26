@@ -1,10 +1,11 @@
 // SAPPER — gfx.js
-// The WebGL renderer: textured materials, flood-fill lighting, an animated sky, bloom and blast shockwaves.
+// `gfx` is whichever renderer is drawing: the Three.js 3D cutaway (gfx3d.js) when it started, otherwise the flat WebGL
+// renderer in this file (textured materials, flood-fill lighting, an animated sky, bloom, blast shockwaves; also ?gl2d).
 // render.js calls gfx.render() when gfx.ok; without WebGL2 the old canvas renderer in render.js is used instead.
 // Loaded as a plain <script> in the order listed in index.html; all files share one global scope.
 'use strict';
 
-const gfx = (function () {
+const gfx = gfx3d.ok ? gfx3d : (function () {
   const glcv = document.getElementById('gl');
   const G = { ok: false, canvas: glcv, lost: false };
   if (!glcv) return G;

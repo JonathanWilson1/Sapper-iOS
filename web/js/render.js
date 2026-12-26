@@ -339,6 +339,53 @@ function earthWall(x0, y0, w, h, hurt) {
       ctx.fillRect(x * scale, y * scale, Math.ceil(scale), Math.ceil(scale));
     }
 }
+// What the sprites do besides drawing: labels, exhaust smoke, the room crews pacing. Every renderer calls these once per
+// thing per frame, so the game behaves the same whichever one is drawing.
+function genExtras(gn) {
+  const { x, y, w } = gn;
+  if (state === 'play' && !capThis)
+    wlabel(
+      gn.oc ? `⚡ ${Math.ceil(gn.oc / 60)}s` : gn.cool ? `${Math.ceil(gn.cool / 60)}s` : learned.oc ? '' : 'TAP ⚡', // hint vanishes once you've used it
+      x + w / 2,
+      y - 5,
+      gn.oc ? '#ffb040' : gn.cool ? '#8a8a80' : '#f0d68a',
+      3,
+      14,
+      true
+    );
+  if (state !== 'over' && tick % 9 === 0)
+    particles.push({ x: x + w - 2.5, y: y - 3, vx: 0.02, vy: -0.06, life: 120, max: 120, k: 'smoke' });
+  if (gn.hit > 0) gn.hit--;
+}
+// workers walk the room, stop for a moment at each end, then turn round
+function roomPeople(r) {
+  if (!r.people)
+    r.people = [0, 1, 2].map(k => ({ x: 2 + k * 5, dir: k % 2 ? -1 : 1, wait: k * 40, carry: false }));
+  for (const p of r.people) {
+    if (p.wait > 0) p.wait--;
+    else {
+      p.x += p.dir * 0.05;
+      if (p.x < 1.6 || p.x > r.w - 2.6) {
+        p.dir *= -1;
+        p.wait = 40 + ((rand() * 60) | 0);
+        p.carry = !p.carry;
+      }
+    }
+  }
+  return r.people;
+}
+function drillLabel(d) {
+  if (state === 'play' && !capThis)
+    wlabel(
+      d.rem ? `▼${d.rem}` : learned.drill ? '' : `DRILL ◆${DRILL_COST}`,
+      d.x + DRILL_W / 2,
+      d.y - 4,
+      d.rem ? '#9fd07a' : '#f0d68a',
+      3,
+      14,
+      true
+    );
+}
 function drawEntities(s) {
   drawDeep();
   // generators: a timber-framed engine room with the dynamo inside
@@ -388,19 +435,7 @@ function drawEntities(s) {
     px(x + 11, y + 3, 1.2, h - 4, '#4a4a50');
     px(x + 11.2, y + 2.4, 0.8, 0.6, '#c8a040'); // fuel drum
     px(x + w - 3, y - 3, 1, 4, '#3a3630'); // exhaust up through the beam
-    if (state === 'play' && !capThis)
-      wlabel(
-        gn.oc ? `⚡ ${Math.ceil(gn.oc / 60)}s` : gn.cool ? `${Math.ceil(gn.cool / 60)}s` : learned.oc ? '' : 'TAP ⚡', // hint vanishes once you've used it
-        x + w / 2,
-        y - 5,
-        gn.oc ? '#ffb040' : gn.cool ? '#8a8a80' : '#f0d68a',
-        3,
-        14,
-        true
-      );
-    if (state !== 'over' && tick % 9 === 0)
-      particles.push({ x: x + w - 2.5, y: y - 3, vx: 0.02, vy: -0.06, life: 120, max: 120, k: 'smoke' });
-    if (gn.hit > 0) gn.hit--;
+    genExtras(gn);
   }
   // rooms: lit interiors with little people at work
   for (const r of rooms) {
@@ -424,8 +459,7 @@ function drawEntities(s) {
         px(x + 8 + (k % 6) * 1.1, y + 1.4 + ((k / 6) | 0) * 0.9, 0.7, 0.7, k < crew ? '#9fd07a' : '#5a2a20');
       continue;
     }
-    if (!r.people)
-      r.people = [0, 1, 2].map(k => ({ x: 2 + k * 5, dir: k % 2 ? -1 : 1, wait: k * 40, carry: false }));
+    roomPeople(r);
     if (r.kind === 'listen') {
       px(x + 2, fl - 2, 6, 0.6, '#6a5032');
       px(x + 2.5, fl - 1.4, 0.4, 1.4, '#4a3a26');
@@ -470,17 +504,7 @@ function drawEntities(s) {
         px(x + 2 + k * 1.2, fl - 2, 0.8, 0.6, '#c8a040');
       } // shells
     }
-    // workers walk the room, stop for a moment at each end, then turn round
     for (const p of r.people) {
-      if (p.wait > 0) p.wait--;
-      else {
-        p.x += p.dir * 0.05;
-        if (p.x < 1.6 || p.x > w - 2.6) {
-          p.dir *= -1;
-          p.wait = 40 + ((rand() * 60) | 0);
-          p.carry = !p.carry;
-        }
-      }
       const wx = x + p.x,
         step = (tick >> 3) & 1 && !p.wait,
         coat = r.kind === 'hospital' ? '#e8e2d0' : r.kind === 'mine' ? '#5a5040' : '#6b6a3e';
@@ -569,16 +593,7 @@ function drawEntities(s) {
     px(d.x, d.y - 3, DRILL_W, 1, '#5a5c60');
     const sp = d.rem ? ((d.spin || 0) >> 1) & 1 : 0;
     for (let c = 0; c < DRILL_W; c += 2) px(d.x + c + sp, d.y + 4, 1, 1, '#c9cdd2');
-    if (state === 'play' && !capThis)
-      wlabel(
-        d.rem ? `▼${d.rem}` : learned.drill ? '' : `DRILL ◆${DRILL_COST}`,
-        d.x + DRILL_W / 2,
-        d.y - 4,
-        d.rem ? '#9fd07a' : '#f0d68a',
-        3,
-        14,
-        true
-      );
+    drillLabel(d);
   }
   for (const p of pumps) {
     px(p.x + 1, p.y, 2, 3, '#2a3440');
