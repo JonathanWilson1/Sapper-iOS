@@ -83,7 +83,18 @@ const useWebkit = process.argv.includes('--webkit');
     await shot(p, 'battery');
     await p.close();
   }
-  if (want('flat')) { const p = await open(); await start(p); await p.evaluate(() => { window.__sapper.fast(100); gfx.flat = true; render(); }); await p.screenshot({ path: OUT + 'flat.png' }); await p.close(); }
+  if (want('flat')) { const p = await open(); await start(p); const d = await p.evaluate(() => { window.__sapper.fast(100); gfx.flat = true; gfx.render(); const u = gfx.canvas.toDataURL('image/png'); gfx.flat = false; return u; }); require('fs').writeFileSync(OUT + 'flat.png', Buffer.from(d.split(',')[1], 'base64')); await p.close(); }
+  if (want('compare')) {
+    // the old flat renderer and the new one, same daily seed, zoom 1, underground
+    const grab = async q => { const p = await open(q); await p.evaluate(() => { startGame({ daily: true }); godMode = true; const gn = gens[0], fy = gn.y + gn.h; for (let y = fy + 24; y < fy + 30; y++) for (let x = gn.x - 40; x < gn.x + 50; x++) { g[y * W + x] = 0; bgc[y * W + x] = bgc[y * W + x] || 1; } for (let y = fy; y < fy + 24; y++) for (let x = gn.x + 16; x < gn.x + 21; x++) { g[y * W + x] = 0; bgc[y * W + x] = bgc[y * W + x] || 1; } computeSupport(); place('prop', gn.x - 20, fy + 26, true); place('prop', gn.x + 34, fy + 26, true); window.__sapper.fast(200); cam.y = gn.y - 14; clampCam(); }); await p.waitForTimeout(500); const buf = await p.screenshot(); await p.close(); return buf.toString('base64'); };
+    const a = await grab('&gl2d'), c = await grab('');
+    const p = await b.newPage({ viewport: { width: 800, height: 880 }, deviceScaleFactor: 2 });
+    await p.setContent(`<body style="margin:0;background:#111;color:#eee;font:16px monospace;display:flex;gap:20px;padding:0"><div><div style="padding:6px">BEFORE: flat renderer</div><img width=390 src="data:image/png;base64,${a}"></div><div><div style="padding:6px">AFTER: Three.js</div><img width=390 src="data:image/png;base64,${c}"></div></body>`);
+    await p.waitForTimeout(300);
+    await p.screenshot({ path: OUT + 'compare-zoom1.png' });
+    console.log('shot compare-zoom1');
+    await p.close();
+  }
   if (want('perf')) {
     const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
     await p.goto(srv.url); await p.evaluate(() => localStorage.setItem('sapper.tut', '1')); await p.reload(); await p.waitForTimeout(500); await start(p);

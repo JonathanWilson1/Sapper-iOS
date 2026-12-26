@@ -18,9 +18,9 @@ const gfx3d = (function () {
   const G = { ok: false, canvas: glcv, lost: false, is3d: true };
   if (!glcv || typeof THREE === 'undefined' || /[?&](nogl|gl2d)\b/.test(location.search)) return G;
 
-  const DEPTH = 4.5, // how thick the slab of earth is, in cells
-    CAMD = 620, // camera distance from the dig plane, in cells
-    KY0 = 0.17; // how far down the camera looks at the top edge of the screen (shear per cell of depth)
+  const DEPTH = 6, // how thick the slab of earth is, in cells
+    CAMD = 800, // camera distance from the dig plane, in cells
+    KY0 = 0.24; // how far down the camera looks at the top edge of the screen (shear per cell of depth)
   G.DEPTH = DEPTH;
 
   let renderer = null;
@@ -37,6 +37,7 @@ const gfx3d = (function () {
   if (THREE.ColorManagement) THREE.ColorManagement.enabled = false;
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.autoClear = false;
+  renderer.info.autoReset = false; // counted over the whole frame, for info()
   renderer.setPixelRatio(1);
   const HDR = renderer.extensions.has('EXT_color_buffer_half_float') || renderer.extensions.has('EXT_color_buffer_float');
   const RTT = HDR ? THREE.HalfFloatType : THREE.UnsignedByteType;
@@ -46,6 +47,19 @@ const gfx3d = (function () {
 float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x), mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x), f.y); }
+// value noise with its slope (x value, yz gradient)
+vec3 vnd(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.-2.*f), du=6.*f*(1.-f);
+  float a=h21(i), b=h21(i+vec2(1.,0.)), c=h21(i+vec2(0.,1.)), d=h21(i+vec2(1.,1.)), k=a-b-c+d;
+  return vec3(a+(b-a)*u.x+(c-a)*u.y+k*u.x*u.y, du*vec2((b-a)+k*u.y, (c-a)+k*u.x)); }
+vec2 h22(vec2 p){ float n = h21(p); return vec2(n, h21(p+n*17.+19.19)); }
+// broken stone: flat facets, each tilted its own way. x height, yz slope; edge is the distance to the nearest crease
+vec3 facet(vec2 p, float tilt, out float edge, out float id){
+  vec2 g=floor(p), f=fract(p); float d1=9., d2=9.; vec2 best=vec2(0.), bc=vec2(0.);
+  for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 o=vec2(float(i),float(j)); vec2 r=o+h22(g+o)-f; float d=dot(r,r); if(d<d1){ d2=d1; d1=d; best=r; bc=g+o; } else if(d<d2) d2=d; }
+  edge = sqrt(d2)-sqrt(d1); id = h21(bc+3.3);
+  vec2 dn = (h22(bc+7.7)-.5)*2.*tilt;
+  return vec3(id*.6 - dot(best, dn), dn);
+}
 float fbm(vec2 p){ float a=.5,t=0.; for(int k=0;k<4;k++){ t+=a*vn(p); p=p*2.03+17.; a*=.5; } return t/.9375; }
 `;
   const LIGHT = `
@@ -176,6 +190,73 @@ vec3 matCol(int t, vec2 tx, vec2 tf, vec2 cell, float shade, int tU, int tD, int
 }
 // how far a material stands proud of the cut face: rock and timber jut out, soil sits back, loose sand has run out
 float proud(int t){ return t==3||t==8||t==14||t==22 ? 1. : t==5||t==7||t==19||t==20||t==6 ? 1.2 : t==9 ? .5 : t==2 ? -.7 : 0.; }
+float prd(vec4 d){ return isOpen(d) ? -2.4 : proud(tOf(d)); }
+bool natural(int t){ return t==1||t==2||t==3||t==8||t==9||t==14||t==15; }
+bool sculpted(int t){ return natural(t)||t==6||t==7; }
+// the earth as a thing with a surface: colour, shine and relief (x height, yz slope) of a material at a point, in cells
+vec3 faceMat(int t, vec2 p, float shade, out vec3 alb, out float spec, out float em){
+  vec3 base = uPal[t] + (shade-.5)*2.*uVar[t];
+  alb = base; spec = 0.; em = 0.;
+  vec3 h = vec3(0.);
+  if (t==1 || t==15){
+    vec3 a = vnd(p*.8+3.), b = vnd(p*2.6+11.);
+    h = vec3(a.x*.55+b.x*.2, a.yz*.44 + b.yz*.52);
+    alb = strata(t==15 ? uPal[1] : base, p)*(.72+.46*a.x)*(.9+.2*b.x);
+    float s = 2.3; vec2 g = floor(p/s); float hs = h21(g+uSeed+2.);
+    if (hs>.72){                                           // stones bedded in the clay
+      vec2 c = (g+.3+.4*h22(g+1.7))*s; float r = s*(.13+.16*fract(hs*7.3));
+      vec2 dd = p-c; float d = length(dd)/r;
+      if (d<1.){ float z = sqrt(1.-d*d); h.x += z*r*1.1; h.yz += -dd/(r*max(z,.3))*1.1; alb = mix(vec3(.30,.285,.27), vec3(.44,.38,.31), fract(hs*3.1))*(.8+.3*b.x); spec = .3; }
+      else if (d<1.4) alb *= .7;
+    }
+    float dsurf = p.y - SKY;
+    if (dsurf < 24.){                                      // roots feeling their way down
+      float rr = abs(fract(p.x/6.75 + sin(p.y*.76 + floor(p.x/6.75)*5.)*.07) - .5)*6.75, rw = .22*(1.-dsurf/24.)+.05;
+      if (rr < rw){ alb = vec3(.23,.15,.09)*(1.3-rr/rw*.6); h.x += .3; }
+    }
+    if (t==15){ float bl = sin(p.x*11.+b.x*9.); alb = mix(alb, base*(.7+.6*b.x)*(1.+.25*bl), .8); h.yz.x += bl*.5; }
+  } else if (t==2){
+    vec3 a = vnd(p*.7+9.), b = vnd(p*5.+2.);
+    float ph = p.y*5.5 + a.x*7., rp = sin(ph);
+    h = vec3(rp*.06 + b.x*.07, vec2(a.y*4.9, 5.5+a.z*4.9)*cos(ph)*.055 + b.yz*.35);
+    alb = base*(.82+.26*a.x)*(1.+.08*rp); spec = .5*step(.86, b.x);
+  } else if (t==3 || t==8 || t==14 || t==9){
+    float sc = t==9 ? 1.5 : t==14 ? .4 : .62, e, id;
+    vec3 f = facet(p*sc+11., t==9 ? .9 : .6, e, id);
+    vec3 fine = vnd(p*4.+1.);
+    h = vec3(f.x/sc + fine.x*.04, f.yz + fine.yz*.16);
+    alb = (t==8 ? uPal[3] : base)*(.76+.4*id)*(.9+.2*fine.x)*(.45+.55*smoothstep(0.,.1,e));
+    spec = t==9 ? .12 : .4;
+    if (t==8){                                             // nuggets: bright little facets that catch the lamp
+      float e2, id2; vec3 f2 = facet(p*2.1+uSeed*3., 1.5, e2, id2);
+      if (id2>.3){
+        if (e2>.07){ alb = base*(.8+.6*fract(id2*9.)); h.yz = f2.yz; h.x += .3; spec = 2.6; em = .32; if (fract(id2*57.+floor(uTime*3.)*.37)>.95) em = .9; }
+        else alb *= .55;
+      }
+    }
+  } else if (t==7){
+    vec3 a = vnd(p*.5+8.), b = vnd(p*3.+4.);
+    float fy = fract(p.y/2.), gv = smoothstep(.07,0.,min(fy,1.-fy)*2.);
+    alb = base*(.82+.22*a.x)*(.95+.1*b.x)*(1.-.3*gv)*(1.-.2*smoothstep(.55,.9,vn(vec2(p.x*2.,p.y*.22))));
+    h = vec3(b.x*.04, b.yz*.12); spec = .1;
+  } else if (t==6){
+    float row = floor(p.y), xo = mod(row,2.)*1.5, u = fract((p.x+xo)/3.), v = fract(p.y), bi = floor((p.x+xo)/3.);
+    float a = 2.*u-1., b = 2.*v-1., fu = 1.-a*a*a*a, fv = 1.-b*b*b*b;
+    h = vec3(fu*fv*.5, vec2(-a*a*a*fv*1.33, -b*b*b*fu*4.));
+    alb = base*(.8+.34*h21(vec2(bi,row)))*(.62+.38*fu*fv)*(.94+.06*sin(p.x*25.)*sin(p.y*25.));
+  }
+  return h;
+}
+// what the last war left in the clay: a bone, a helmet, a rusted tin
+bool junk(vec2 tx, out vec3 c){
+  vec2 big = floor(tx/20.), l = mod(tx,20.);
+  float hm = h21(big+uSeed); c = vec3(0.);
+  if (hm<=.955) return false;
+  if (hm>.985) { if ((l.y==9. && l.x>=6. && l.x<=12.) || ((l.x==5.||l.x==13.) && (l.y==8.||l.y==10.))) { c = vec3(.74,.7,.58); return true; } }
+  else if (hm>.97) { if ((l.y==8. && l.x>=8. && l.x<=11.) || (l.y==9. && l.x>=7. && l.x<=12.)) { c = vec3(.27,.3,.22)*(l.y==8. ? 1.3 : 1.); return true; } if (l.y==10. && l.x>=6. && l.x<=13.) { c = vec3(.17,.19,.14); return true; } }
+  else if (l.x>=8. && l.x<=10. && l.y>=7. && l.y<=11.) { c = (l.y==7.||l.y==11.) ? vec3(.3,.3,.32) : vec3(.42,.2,.11); return true; }
+  return false;
+}
 
 void main(){
   vec2 wp = vW;
@@ -217,7 +298,7 @@ void main(){
     }
   }
   vec2 q = wp + k*tHit;
-  vec3 alb = vec3(0.); float em = 0., a = 1., dirF = 1., ambK = 1.;
+  vec3 alb = vec3(0.), veinC = vec3(0.); float em = 0., a = 1., dirF = 1., ambK = 1., ambF = 1., specK = 0., specA = 0., specL = 0.;
   vec2 lp = q;
   float depthK = clamp((q.y-SKY)/300.,0.,1.);
   if (kind==0){
@@ -227,25 +308,50 @@ void main(){
     float shade = fract(d.g*255./8.)*8./7.;
     vec4 dU = cellAt(cell+vec2(0.,-1.)), dD = cellAt(cell+vec2(0.,1.)), dL = cellAt(cell+vec2(-1.,0.)), dR = cellAt(cell+vec2(1.,0.));
     bool sU = !isOpen(dU), sD = !isOpen(dD), sL = !isOpen(dL), sR = !isOpen(dR);
-    alb = matCol(t, tx, tf, cell, shade, tOf(dU), tOf(dD), tOf(dL), tOf(dR), sU, em);
     if (uDetail>.5){
-      // the lip of a ledge catches the light; the face darkens where it hangs over an opening
-      vec2 qf = fract(wp);
-      if (!sU && t!=15) alb *= 1.+.28*smoothstep(.3,0.,qf.y);
-      if (!sD) alb *= 1.-.42*smoothstep(.55,1.,qf.y);
-      if (!sL) alb *= 1.-.16*smoothstep(.3,0.,qf.x);
-      if (!sR) alb *= 1.-.16*smoothstep(.7,1.,qf.x);
-      // relief between materials, lit from the top left: proud edges catch light and drop a shadow on what lies below them
-      float hT = proud(t);
-      float eT = tf.y==0. ? 1. : 0., eB = tf.y==3. ? 1. : 0., eL = tf.x==0. ? 1. : 0., eR = tf.x==3. ? 1. : 0.;
-      float sh = 1.;
-      if (sU){ float dh = hT - proud(tOf(dU)); sh += eT*(dh>0. ? .34*dh : .42*dh) + (tf.y==1. && dh<0. ? .2*dh : 0.); }
-      if (sL){ float dh = hT - proud(tOf(dL)); sh += eL*(dh>0. ? .2*dh : .3*dh); }
-      if (sD){ float dh = hT - proud(tOf(dD)); if (dh>0.) sh -= eB*.3*dh; }
-      if (sR){ float dh = hT - proud(tOf(dR)); if (dh>0.) sh -= eR*.22*dh; }
-      alb *= clamp(sh, .35, 1.6);
-      alb *= .86+.28*vn(wp*.07+uSeed);          // damp and dry patches
-    }
+      // seams between kinds of earth wander instead of following the grid
+      vec2 pw = wp;
+      int tw = t; float shw = shade;
+      if (natural(t)){
+        vec2 pv = wp + (vec2(vn(wp*1.15+5.), vn(wp*1.15+31.))-.5)*.95;
+        vec4 dw = cellAt(floor(pv));
+        if (!isOpen(dw) && natural(tOf(dw))){ tw = tOf(dw); shw = fract(dw.g*255./8.)*8./7.; pw = pv; }
+      }
+      // how far the face stands out here, blended between cells so edges are bevelled, and its slope
+      vec2 pb = pw-.5, ib = floor(pb), tb = clamp((fract(pb)-.18)/.64, 0., 1.);
+      vec2 sb = tb*tb*(3.-2.*tb), dsb = 6.*tb*(1.-tb)/.64;
+      float pa = prd(cellAt(ib)), pr = prd(cellAt(ib+vec2(1.,0.))), pc = prd(cellAt(ib+vec2(0.,1.))), pd = prd(cellAt(ib+vec2(1.,1.)));
+      float P = mix(mix(pa,pr,sb.x), mix(pc,pd,sb.x), sb.y);
+      vec2 gP = vec2(mix(pr-pa, pd-pc, sb.y)*dsb.x, mix(pc-pa, pd-pr, sb.x)*dsb.y);
+      vec3 rl = vec3(0.);
+      if (sculpted(tw)) rl = faceMat(tw, pw, shw, alb, specK, em);
+      else alb = matCol(t, tx, tf, cell, shade, tOf(dU), tOf(dD), tOf(dL), tOf(dR), sU, em);
+      vec3 jc; if (tw==1 && junk(tx, jc)) { alb = jc; specK = .2; rl = vec3(.4,0.,0.); }
+      vec2 gr = rl.yz + gP*.6;
+      vec3 nrm = normalize(vec3(-gr, 1.));
+      // lit from the top left, as a model on a table would be; lamps rake across it from wherever they hang
+      vec3 Lk = normalize(vec3(-.5,-.68,.6));
+      vec2 ld = uGrad>.5 ? Ldir(wp) : vec2(0.);
+      vec3 ll = normalize(vec3(ld*1.4, .6));
+      ambF = .32 + .76*max(dot(nrm,Lk),0.)/.6;
+      dirF = max(dot(nrm,ll),0.)*1.55;
+      specA = pow(max(dot(nrm, normalize(Lk+vec3(0.,0.,1.))),0.), 26.)*specK;
+      specL = pow(max(dot(nrm, normalize(ll+vec3(0.,0.,1.))),0.), 26.)*specK;
+      // what stands proud throws a shadow down and to the right
+      float ps = prd(cellAt(floor(pw+vec2(-.55,-.75))));
+      float shd = clamp((ps-P)*.3, 0., .55);
+      ambF *= 1.-shd; dirF *= 1.-shd*.5;
+      alb *= .84+.3*vn(wp*.07+uSeed);           // damp and dry patches
+      // wet near water: darker, and it shines
+      if ((isOpen(dU)&&tOf(dU)==4)||(isOpen(dD)&&tOf(dD)==4)||(isOpen(dL)&&tOf(dL)==4)||(isOpen(dR)&&tOf(dR)==4)){ alb *= .7; specA += .5*pow(max(dot(nrm, normalize(Lk+vec3(0.,0.,1.))),0.), 12.); specL += .6*pow(max(dot(nrm, normalize(ll+vec3(0.,0.,1.))),0.), 12.); }
+      // deep down, veins of the Glow run through the rock
+      float gz = clamp((wp.y-SKY-200.)/120.,0.,1.);
+      if (gz>0. && natural(tw)){
+        float vv = abs(vn(pw*.24+uSeed*1.3)-.5);
+        float vein = smoothstep(.03,0.,vv)*smoothstep(.35,.6,vn(pw*.06+4.))*gz;
+        veinC = vec3(.1,1.,.35)*vein*(.55+.45*sin(uTime*1.4+pw.x*.5+pw.y*.3));
+      }
+    } else alb = matCol(t, tx, tf, cell, shade, tOf(dU), tOf(dD), tOf(dL), tOf(dR), sU, em);
     if (d.a>0. && t!=10 && h21(tx+8.8) < d.a*3.) alb *= .55;   // cracks spread as the miners dig
     if ((fl & 32) != 0){
       float hatch = step(mod(tx.x+tx.y+floor(uTime*8.), 8.), 1.5);
@@ -257,7 +363,10 @@ void main(){
     float shade = fract(hd.g*255./8.)*8./7.;
     vec2 tx = axis==1 ? floor(vec2(q.x, tHit+cell.y*.37)*4.) : floor(vec2(tHit+cell.x*.37, q.y)*4.);
     vec2 tf = vec2(1.,1.);
-    alb = matCol(t, tx, tf, cell, shade, t, t, t, t, false, em);
+    if (uDetail>.5 && sculpted(t)){
+      float sp; vec3 rl = faceMat(t, axis==1 ? vec2(q.x, tHit+cell.y*.37) : vec2(tHit+cell.x*.37, q.y), shade, alb, sp, em);
+      alb *= 1.+.35*clamp(-(rl.y+rl.z)*.5,-1.,1.);
+    } else alb = matCol(t, tx, tf, cell, shade, t, t, t, t, false, em);
     if (kind==5) alb = timber(uPal[5]*.8, tx, false);
     lp = q - dir*.55;
     vec2 ld = uGrad>.5 ? Ldir(lp) : vec2(0.,-.6);
@@ -306,21 +415,30 @@ void main(){
   vec3 L = Lat(lp);
   vec3 amb = vec3(.95,.95,1.)*mix(.6,.4,depthK)*ambK;
   float glow = clamp((q.y-SKY-60.)/260.,0.,1.);
-  vec3 col = alb*(amb + L*1.3*dirF) + L*alb*.25;
-  col += vec3(.012,.07,.016)*glow*(.7+.5*sin(q.x*.3+q.y*.2+uTime*1.8));
+  vec3 col = alb*(amb*ambF + L*1.3*dirF) + L*alb*.25 + (amb*specA*.8 + L*specL*1.7)*mix(vec3(1.), alb*3., .6);
+  col += vec3(.006,.03,.008)*glow*(.7+.5*sin(q.x*.3+q.y*.2+uTime*1.8)) + veinC;
   col = mix(col, alb*(1.+em*1.6), clamp(em,0.,1.));
   col *= a;
   if (kind!=0){
     // ---- what the ray passed through on the way: dusty air, the Glow, water, fire
     vec3 Lm = Lat(wp + k*tHit*.5);
     float dust = .6+.8*vn(wp*.35 + vec2(uTime*.05, -uTime*.03));
-    col += Lm*vec3(1.,.92,.8)*airLen*.022*dust*step(SKY-6., wp.y);
+    float shaft = .55+.9*smoothstep(.35,.75, vn(vec2(wp.x*.9 - wp.y*.35, uTime*.08)));
+    col += Lm*vec3(1.,.92,.8)*airLen*.034*dust*shaft*step(SKY-6., wp.y);
+    // light off water plays on the walls above it
+    vec2 cq = floor(q);
+    float nearW = 0.;
+    for (int j=1;j<=3;j++){ vec4 dn = cellAt(cq+vec2(0.,float(j))); if (tOf(dn)==4){ nearW = 1.-float(j-1)*.3; break; } if (!isOpen(dn)) break; }
+    if (nearW>0. && wLen<=0.){
+      float c1 = vn(q*1.7+vec2(uTime*.6, -uTime*.4)), c2 = vn(q*1.7+vec2(-uTime*.5, uTime*.55)+7.);
+      col += alb*(vec3(.25,.5,.6)*amb + Lm*vec3(.5,.7,.8))*smoothstep(.12,0.,abs(c1-c2))*nearW*1.4;
+    }
     float mist = fbm(vec2(wp.x*.09 + uTime*.04, wp.y*.13 - uTime*.025));
-    col += vec3(.012,.085,.024)*glow*glow*airLen*(.1+.9*smoothstep(.45,.85,mist));
+    col += vec3(.01,.07,.02)*glow*glow*min(airLen,4.5)*(.04+.75*smoothstep(.5,.85,mist));
     if (wLen>0.){
       float wa = 1.-exp(-wLen*.6);
       float n = vn(vec2(wp.x*1.2+uTime*.7, wp.y*2.-uTime*.5));
-      float caus = smoothstep(.7,.82, vn(wp*.9 + vec2(sin(uTime*.5+wp.y*.7)*.6, uTime*.25)));
+      float caus = smoothstep(.1,0., abs(vn(wp*1.3+vec2(uTime*.5,-uTime*.3)) - vn(wp*1.3+vec2(-uTime*.4,uTime*.45)+7.)))*.8;
       vec3 wc = vec3(.1,.3,.5)*(.62+.3*n+.5*caus)*(amb*1.7 + Lm*1.2);
       col = col*mix(vec3(1.), vec3(.42,.68,.9), wa)*(1.-wa*.55) + wc*wa*.75;
       a = a + (1.-a)*wa;
@@ -329,7 +447,7 @@ void main(){
         vec2 ps = wp + k*wSurf;
         float rp = vn(vec2(ps.x*1.6+uTime*.9, wSurf*3.+uTime*.6)) + .5*vn(vec2(ps.x*4.-uTime*1.3, wSurf*7.));
         float sheen = smoothstep(.85,1.25,rp);
-        col += (vec3(.10,.16,.19)*amb + Lat(ps-vec2(0.,.6))*vec3(.5,.55,.6)*.5)*(.35+sheen*1.6);
+        col += (vec3(.12,.2,.24)*amb + Lat(ps-vec2(0.,.6))*vec3(.6,.62,.6)*.8)*(.4+sheen*2.2);
         col += vec3(.2,.3,.34)*smoothstep(.12,0.,abs(wSurf-.06))*.6;
         a = max(a, .75);
       }
@@ -1098,6 +1216,7 @@ void main(){
   G.time = () => clock;
   G.render = function () {
     const t0 = performance.now();
+    renderer.info.reset();
     sizeTargets();
     const now = t0,
       gap = now - lastNow,

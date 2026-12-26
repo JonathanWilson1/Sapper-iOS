@@ -394,6 +394,7 @@ function fxLights(seedL) {
       seedL(p.x, p.y, a * 2.6, a * 1.5, a * 0.5);
     }
 }
+let G3DEPTH = 6;
 const DEBRIS = [0x5a4632, 0x6a5440, 0x4a3828, 0x3e3026, 0x74604a, 0x57575c];
 function fxBlast(f, mult) {
   const R = f.r / 3.2, // back to the blast's radius in cells
@@ -409,7 +410,23 @@ function fxBlast(f, mult) {
   }
   if (R < 2) return;
   fxAdd('ring', f.x, f.y, -0.6, 0, 0, 0, 16, R * 1.4, 1, 0.8, 0.5);
-  fxAdd('flashb', f.x, f.y, -0.8, 0, 0, 0, 9, R * 5, 1, 0.85, 0.6);
+  fxAdd('flashb', f.x, f.y, -0.8, 0, 0, 0, 9, R * 3.2, 1, 0.7, 0.4);
+  // what it leaves: a scorch on the earth, smoke that hangs about, and dust shaken out of every roof below
+  let nsc = 0;
+  for (const p of fx3) if (p.k === 'scorch') nsc++;
+  if (nsc < 30 && f.y > SKY - 4) fxAdd('scorch', f.x, f.y, -0.03, 0, 0, 0, 2400, R * 1.2, 0, 0, 0);
+  for (let k = 0; k < 3 * mult; k++) fxAdd('smoke', f.x + (rnd() - 0.5) * R, f.y + (rnd() - 0.5) * R * 0.6, 0.5 + rnd() * 3, (rnd() - 0.5) * 0.02, -0.012 - rnd() * 0.02, 0, 300 + rnd() * 220, R * (0.9 + rnd() * 0.7), 0.13, 0.115, 0.1);
+  for (let k = 0; k < 16 * mult; k++) {
+    const x = Math.floor(f.x + (rnd() - 0.5) * R * 9);
+    if (x < 1 || x >= W - 1) continue;
+    for (let y = Math.max(SKY, Math.floor(f.y) + 1), n = 0; n < R * 5 + 12 && y < H - 2; y++, n++)
+      if (SOLID[g[y * W + x]] && g[(y + 1) * W + x] === E && bgc[(y + 1) * W + x]) {
+        const dl = rnd() * 14;
+        for (let j = 0; j < 3; j++) fxAdd('dust', x + rnd(), y + 1.1, 0.6 + rnd() * (G3DEPTH - 1.5), (rnd() - 0.5) * 0.02, 0.03 + rnd() * 0.05, 0, 38 + dl + rnd() * 30, 0.16 + rnd() * 0.2, DEBRIS[(rnd() * 4) | 0], dl, 0);
+        fxAdd('smoke', x + 0.5, y + 1.6, 1 + rnd() * 3, 0, 0.012, 0, 60 + rnd() * 40, 0.9 + rnd() * 0.6, 0.26, 0.21, 0.15);
+        break;
+      }
+  }
   const nf = Math.round((4 + R * 0.9) * mult);
   for (let k = 0; k < nf; k++) {
     const a = rnd() * 6.28,
@@ -478,6 +495,7 @@ function fxStep(G, dt, mult) {
     p.z += p.vz * fr;
     p.rot += p.vr * fr;
     if (p.k === 'debris' || p.k === 'ember') p.vy += 0.018 * fr;
+    else if (p.k === 'dust') p.vy += 0.006 * fr;
     else if (p.k === 'smoke') {
       p.vy -= 0.0004 * fr;
       p.vx *= 0.985;
@@ -499,7 +517,7 @@ function fxDraw(G) {
       // white-hot, then orange, then it goes out into smoke
       const sz = p.s * (0.7 + (1 - a) * 1.3),
         h = a * a;
-      S(0, p.x, p.y, p.z, sz * 2.2, sz * 2.2, 2.6 * h + 0.5 * a, 1.5 * h * a + 0.14 * a, 0.5 * h * h, 0.25 * (1 - a) * a * 4);
+      S(0, p.x, p.y, p.z, sz * 2.2, sz * 2.2, 1.7 * h + 0.5 * a, 0.8 * h * a + 0.12 * a, 0.2 * h * h, 0.25 * (1 - a) * a * 4);
     } else if (p.k === 'smoke') {
       const sz = p.s * (1 + (1 - a) * 1.8),
         al = Math.min(1, (1 - a) * 6) * a * 0.62;
@@ -509,8 +527,13 @@ function fxDraw(G) {
     else if (p.k === 'ring') {
       const sz = p.s * (0.6 + (1 - a) * 3.4);
       S(3, p.x, p.y, p.z, sz * 2, sz * 2, p.c0 * a * 0.5, p.c1 * a * 0.5, p.c2 * a * 0.5, 0);
-    } else if (p.k === 'flashb') S(4, p.x, p.y, p.z, p.s * 2, p.s * 2, p.c0 * a * 2.4, p.c1 * a * 2.4, p.c2 * a * 2.4, 0);
+    } else if (p.k === 'flashb') S(4, p.x, p.y, p.z, p.s * 2, p.s * 2, p.c0 * a * 1.3, p.c1 * a * 1.3, p.c2 * a * 1.3, 0);
     else if (p.k === 'mote') S(0, p.x, p.y, p.z, p.s * 2, p.s * 2, p.c0 * a, p.c1 * a, p.c2 * a, 0);
+    else if (p.k === 'dust') B(p.x, p.y, p.z, p.s, p.s * 1.6, p.s, p.c0);
+    else if (p.k === 'scorch') {
+      const al = Math.min(1, a * 5) * 0.42;
+      S(0, p.x, p.y, p.z, p.s * 2.6, p.s * 2, 0, 0, 0, al);
+    }
   }
 }
 
@@ -522,7 +545,10 @@ function draw3D(G, dt, flat) {
     V = G.view,
     tk = tick,
     time = G.time(),
-    mult = [0.4, 0.65, 1][G.fx];
+    mult = [0.4, 0.65, 1][G.fx],
+    zl = scale / (cv.width / VIEWW),
+    wide = 1 + 0.45 * Math.max(0, Math.min(1, 1.9 - zl)); // people are drawn broader when the camera is pulled back, so they still read
+  G3DEPTH = T;
   const seen = (y, m) => y > V.y0 - (m || 14) && y < V.y0 + V.h + (m || 14);
   // a round glow of light
   const glow = (x, y, z, s, r, gg, b) => S(0, x, y, z, s, s, r, gg, b, 0);
@@ -556,8 +582,10 @@ function draw3D(G, dt, flat) {
     const s = o.s || 1,
       cx = x + 0.65,
       st = o.st || 0,
-      L = (dx, dy, dz, w, h, d, c, em) => B(cx + dx * s, y + dy * s, z + dz, w * s, h * s, d, c, em);
-    shadow(cx, y, z + 0.4, 2.4 * s);
+      sx = s * (o.wide || 1),
+      L = (dx, dy, dz, w, h, d, c, em) => B(cx + dx * sx, y + dy * s, z + dz, w * sx, h * s, d, c, em === undefined ? 0.12 : em);
+    shadow(cx, y, z + 0.4, 2.6 * sx);
+    shadow(cx, y, z + 0.4, 1.5 * sx);
     if (o.climb) {
       const c = o.c2 ? 0.4 : 0;
       L(-0.85, -3.7 + c, 0.1, 0.32, 1.1, 0.4, o.coat);
@@ -737,7 +765,19 @@ function draw3D(G, dt, flat) {
   const lm = G.lamps;
   for (let k = 0; k < lm.length; k += 2) {
     const fl = 0.92 + 0.08 * Math.sin(time * 9 + lm[k] * 1.7);
-    lantern(lm[k] + 0.5, lm[k + 1] - 0.1, T * 0.42, true, fl);
+    const lx = lm[k] + 0.5,
+      ly = lm[k + 1];
+    if (!seen(ly)) continue;
+    lantern(lx, ly - 0.1, T * 0.42, true, fl);
+    // the pool it throws on the wall behind, and dust turning in its light
+    S(0, lx, ly + 1.6, T - 0.25, 13, 9, 0.2 * fl, 0.115 * fl, 0.035 * fl, 0);
+    if (G.fx > 0)
+      for (let j = 0; j < 5; j++) {
+        const hh = hash2(lm[k], ly, j + 3),
+          ph = time * (0.12 + hh * 0.2) + hh * 30,
+          a = 0.5 + 0.5 * Math.sin(ph * 3 + j);
+        S(5, lx + Math.sin(ph + j * 1.3) * 2.6, ly + 1.2 + ((ph * 0.35 + hh * 5) % 3.4), T * 0.42 + Math.cos(ph * 1.7 + j) * 1.6, 0.2, 0.2, 1.1 * a, 0.8 * a, 0.4 * a, 0);
+      }
   }
   // ---- relics: something from the last war, breathing light through the earth
   for (const rl of relics) {
@@ -795,7 +835,7 @@ function draw3D(G, dt, flat) {
     if (g[m.y * W + m.x] === ROOM && !m.path.length && !m.body) continue; // resting inside the hospital
     if (!seen(m.fy)) continue;
     const y = m.fy + 1;
-    figure(m.fx, y, 1.2, 1, Object.assign({ st: m.path.length ? (m.anim | 0) & 1 : 0 }, MEDIC));
+    figure(m.fx, y, 1.2, 1, Object.assign({ st: m.path.length ? (m.anim | 0) & 1 : 0, wide }, MEDIC));
     B(m.fx + 0.42, y - 3.4, 1.14, 0.42, 1.1, 0.1, 0xc03030);
     B(m.fx + 0.2, y - 3.05, 1.14, 0.9, 0.42, 0.1, 0xc03030);
     if (m.carrying) {
@@ -814,10 +854,11 @@ function draw3D(G, dt, flat) {
       f = d.dir > 0 ? 1 : -1,
       z = climbing ? T * 0.3 - 0.9 : 1.1,
       cx = x + 0.65;
-    figure(x, y, z, f, Object.assign({ st: !d.digging && d.path.length ? (d.anim | 0) & 1 : 0, climb: climbing, c2: (d.anim | 0) & 1 }, MINER));
-    // helmet lamp and its beam
-    B(cx + f * 0.55 - 0.15, y - 5.0, z + 0.2, 0.3, 0.3, 0.3, 0xfff0c0, 2.5);
-    glow(cx + f * 0.8, y - 4.85, z, 2.2, 0.9, 0.7, 0.35);
+    figure(x, y, z, f, Object.assign({ st: !d.digging && d.path.length ? (d.anim | 0) & 1 : 0, climb: climbing, c2: (d.anim | 0) & 1, wide }, MINER));
+    // helmet lamp and its beam, a cone of lit dust ahead of him
+    B(cx + f * 0.55 * wide - 0.15, y - 5.0, z + 0.2, 0.3, 0.3, 0.3, 0xfff0c0, 2.5);
+    glow(cx + f * 0.8 * wide, y - 4.85, z, 2.2, 0.9, 0.7, 0.35);
+    if (!climbing) for (let j = 1; j <= 4; j++) S(0, cx + f * (0.8 + j * 1.5), y - 4.75 + j * 0.3, z, 1.2 + j * 1.1, 1 + j * 0.8, 0.3 / j, 0.23 / j, 0.1 / j, 0);
     if (!climbing) {
       // near arm and pick: swung when digging, carried at the slope otherwise
       const sw = d.digging ? Math.sin(tk * 0.5) * 0.9 + 0.4 : 0.25,
@@ -865,6 +906,7 @@ function draw3D(G, dt, flat) {
     B(p.x, p.y + 2.5, 0.9, 4, 0.5, 2.8, 0x23282e);
     B(p.x + 0.8, p.y + 0.5, 1.3, 2.2, 2.1, 2, 0x3c4c5c);
     B(p.x + 1.2, p.y - 0.1, 1.6, 1.4, 0.7, 1.4, 0x56687a);
+    B(p.x + 1.6, p.y - 1.1 + Math.sin(p.spin * 1.0) * 0.45, 1.9, 0.6, 1.3, 0.6, 0xb8c4cc); // the piston rod, pumping
     wheel(p.x + 3.1, p.y + 1.5, 1.0, 0.95, p.spin, 0x9fb7c8, 0x2a3440, 8);
     B(p.x + 0.2, p.y - 2.2, 3.2, 0.6, 4.8, 0.6, 0x2a3440); // riser pipe up the back wall
     B(p.x + 0.2, p.y + 2, 3.2, 1.2, 0.6, 0.6, 0x2a3440);
