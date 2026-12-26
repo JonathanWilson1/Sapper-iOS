@@ -583,7 +583,7 @@ function draw3D(G, dt, flat) {
       cx = x + 0.65,
       st = o.st || 0,
       sx = s * (o.wide || 1),
-      L = (dx, dy, dz, w, h, d, c, em) => B(cx + dx * sx, y + dy * s, z + dz, w * sx, h * s, d, c, em === undefined ? 0.12 : em);
+      L = (dx, dy, dz, w, h, d, c, em) => B(cx + dx * sx, y + dy * s, z + dz, w * sx, h * s, d, c, em === undefined ? o.em || 0.12 : em);
     shadow(cx, y, z + 0.4, 2.6 * sx);
     shadow(cx, y, z + 0.4, 1.5 * sx);
     if (o.climb) {
@@ -610,7 +610,7 @@ function draw3D(G, dt, flat) {
       L(f > 0 ? 0.56 : -0.86, -4.74, -0.06, 0.3, 0.3, 0.94, o.hatc);
     } else if (o.hat === 'cap') L(-0.5, -4.98, 0, 1, 0.5, 0.8, o.hatc);
   };
-  const MINER = { coat: 0x8a7848, coat2: 0x74643c, legs: 0x4f4229, legs2: 0x40351f, belt: 0x3a2e1c, skin: 0xd0a47c, hat: 'tin', hatc: 0x6a6840 },
+  const MINER = { em: 0.34, coat: 0xa08a52, _c: 0x8a7848, coat2: 0x74643c, legs: 0x4f4229, legs2: 0x40351f, belt: 0x3a2e1c, skin: 0xd0a47c, hat: 'tin', hatc: 0x6a6840 },
     MEDIC = { coat: 0xe8e2d0, coat2: 0xcfc8b4, legs: 0x4a4a48, legs2: 0x3a3a38, skin: 0xd0a47c, hat: 'cap', hatc: 0xe8e2d0 },
     HUN = { coat: 0x5c6650, coat2: 0x4c5644, legs: 0x3a4232, legs2: 0x2c3226, belt: 0x23261c, skin: 0xb8906a, hat: 'coal', hatc: 0x3d4436, s: 0.84 };
 
@@ -622,7 +622,7 @@ function draw3D(G, dt, flat) {
       hurt = gn.hit > 0;
     if (!seen(y)) continue;
     const dead = gn.hp / gn.max < 0.35,
-      a = tk * (gn.oc ? 0.3 : 0.15);
+      a = tk * (gn.oc ? 0.3 : gn.choked ? 0.05 : 0.15);
     B(x + 1.2, yf - 0.45, 0.7, 11.6, 0.45, 3.2, 0x2a2622); // skid
     B(x + 1.8, yf - 3.5, 1.3, 5, 3.05, 2.3, hurt ? 0x8a3a2a : 0x46523f); // engine block
     for (let k = 0; k < 3; k++) {
@@ -783,11 +783,15 @@ function draw3D(G, dt, flat) {
   for (const rl of relics) {
     if (!seen(rl.y)) continue;
     const p = 0.7 + 0.3 * Math.sin(time * 2.4 + rl.x);
-    glow(rl.x + 1, rl.y + 1, -0.3, 9 * p, 0.14, 0.42, 0.34);
-    S(4, rl.x + 1, rl.y + 1, -0.4, 5.5, 5.5, 0.4 * p, 1.0 * p, 0.82 * p, 0, time * 0.3);
+    glow(rl.x + 1, rl.y + 1, -0.3, 8 * p, 0.2, 0.3, 0.25);
+    S(4, rl.x + 1, rl.y + 1, -0.4, 4.6, 4.6, 0.37 * p, 0.55 * p, 0.47 * p, 0, time * 0.3);
+    // the thing itself, dark against its own light: a helmet from the last war
+    B(rl.x + 0.1, rl.y + 1.15, -0.62, 1.8, 0.3, 0.5, 0x10201a);
+    B(rl.x + 0.4, rl.y + 0.55, -0.62, 1.2, 0.62, 0.5, 0x14261f);
+    B(rl.x + 0.85, rl.y + 0.2, -0.62, 0.3, 0.4, 0.5, 0x14261f);
     for (let k = 0; k < 3; k++) {
       const a = time * 0.9 + k * 2.09;
-      B(rl.x + 1 + Math.cos(a) * 1.9 - 0.15, rl.y + 1 + Math.sin(a) * 0.7 - 0.3, -0.5 - Math.sin(a) * 0.4, 0.3, 0.6, 0.3, 0xa8ffe6, 2.2, a);
+      B(rl.x + 1 + Math.cos(a) * 1.9 - 0.15, rl.y + 1 + Math.sin(a) * 0.7 - 0.3, -0.5 - Math.sin(a) * 0.4, 0.3, 0.6, 0.3, 0x9fe8c8, 1.5, a);
     }
   }
   // ---- enemy batteries
@@ -812,9 +816,12 @@ function draw3D(G, dt, flat) {
     for (let k = 0; k < 3; k++) B(gx + (b.side < 0 ? 5.6 : -0.6) + (k % 2) * 0.5, yf - 0.9 - ((k / 2) | 0) * 0.9, 1 + k * 0.5, 0.5, 0.9, 0.5, 0xc8a040, 0.1);
     const sx0 = b.side < 0 ? b.x + 6 : b.x + 0.4;
     for (let k = 0; k < 2; k++) figure(sx0 + k * 1.7, yf - (((tk >> 4) + k) & 1 ? 0 : 0.15), 1.6 + k * 1.2, dir, Object.assign({}, HUN, { s: 0.74 }));
-    const on = b.fuse ? (tk >> 2) & 1 : 1;
-    B(b.x + b.w / 2 - 0.35, b.y - b.h + 1.8, 2.2, 0.7, 0.7, 0.7, on ? 0xff4030 : 0x601010, on ? 2.4 : 0.2);
-    if (on) glow(b.x + b.w / 2, b.y - b.h + 2.2, 2, b.fuse ? 9 : 6, 1.0, 0.12, 0.07);
+    // the lamp: steady red; it flickers when they have heard you, and beats when the fuse is lit. A sap burns amber
+    const on = b.fuse ? (tk >> 2) & 1 : b.alert ? (tk >> 3) & 1 : 1,
+      amber = b.sap && !b.alert && !b.fuse;
+    B(b.x + b.w / 2 - 0.35, b.y - b.h + 1.8, 2.2, 0.7, 0.7, 0.7, on ? (amber ? 0xffa030 : 0xff4030) : 0x601010, on ? 1.6 : 0.2);
+    if (on) glow(b.x + b.w / 2, b.y - b.h + 2.2, 2, b.fuse || b.alert ? 5 : 3, 0.6, amber ? 0.3 : 0.08, 0.05);
+    if (b.sap) for (let k = 0; k < 3; k++) B(b.x + (b.side < 0 ? 0.6 : b.w - 2.2), yf - 1 - k * 0.95, 2.6 + (k & 1) * 0.3, 1.6, 0.9, 1.2, k & 1 ? 0x5a4630 : 0x6a5236); // their charge, boxed and waiting
     if (b.fire > 0) S(4, gx + 3 + dir * 4, yf - 5.6, 2.1, 6, 6, 2.4, 1.8, 0.9, 0);
   }
   // ---- miners: tin hats, picks, a lamp on the helmet
@@ -826,10 +833,11 @@ function draw3D(G, dt, flat) {
       B(x, y - 0.75, 1.2, 2.6, 0.75, 1, 0x7a6a42);
       B(x + 2.5, y - 0.95, 1.3, 0.9, 0.9, 0.8, 0xc8a07a);
       B(x + 2.7, y - 1.2, 1.2, 1, 0.45, 1, 0x5c5a36);
-      if (rooms.some(r => r.kind === 'hospital') && (tk >> 4) & 1) {
-        B(x + 1.1, y - 2.9, 1.2, 0.4, 1.3, 0.2, 0xe04040, 1.5);
-        B(x + 0.65, y - 2.45, 1.2, 1.3, 0.4, 0.2, 0xe04040, 1.5);
-      }
+      // a man down is never hard to find
+      const bt = 0.6 + 0.4 * Math.sin(time * 6);
+      B(x + 1.05, y - 3.6, 0.9, 0.5, 1.7, 0.2, 0xff4a40, 1.2 + bt);
+      B(x + 0.45, y - 3.0, 0.9, 1.7, 0.5, 0.2, 0xff4a40, 1.2 + bt);
+      glow(x + 1.3, y - 1.4, 0.8, 5.5, 0.5 * bt, 0.06, 0.04);
     }
   for (const m of medics) {
     if (g[m.y * W + m.x] === ROOM && !m.path.length && !m.body) continue; // resting inside the hospital
@@ -856,8 +864,9 @@ function draw3D(G, dt, flat) {
       cx = x + 0.65;
     figure(x, y, z, f, Object.assign({ st: !d.digging && d.path.length ? (d.anim | 0) & 1 : 0, climb: climbing, c2: (d.anim | 0) & 1, wide }, MINER));
     // helmet lamp and its beam, a cone of lit dust ahead of him
-    B(cx + f * 0.55 * wide - 0.15, y - 5.0, z + 0.2, 0.3, 0.3, 0.3, 0xfff0c0, 2.5);
-    glow(cx + f * 0.8 * wide, y - 4.85, z, 2.2, 0.9, 0.7, 0.35);
+    B(cx + f * 0.55 * wide - 0.22, y - 5.05, z + 0.2, 0.44, 0.44, 0.3, 0xfff0c0, 3);
+    glow(cx + f * 0.8 * wide, y - 4.85, z, 3.4, 1.1, 0.85, 0.42);
+    glow(cx, y - 2.6, z + 1.2, 6.5, 0.2, 0.15, 0.07); // his own light on the wall behind him, so he never melts into it
     if (!climbing) for (let j = 1; j <= 4; j++) S(0, cx + f * (0.8 + j * 1.5), y - 4.75 + j * 0.3, z, 1.2 + j * 1.1, 1 + j * 0.8, 0.3 / j, 0.23 / j, 0.1 / j, 0);
     if (!climbing) {
       // near arm and pick: swung when digging, carried at the slope otherwise
@@ -878,9 +887,21 @@ function draw3D(G, dt, flat) {
       B(dr.x, dr.y - 1.5, 0.4, 0.5, 2.5, T - 0.8, 0x7a7e84);
       B(dr.x + dr.w - 0.5, dr.y - 1.5, 0.4, 0.5, 2.5, T - 0.8, 0x7a7e84);
     }
+  for (const gn of gens)
+    if (gn.choked && seen(gn.y)) {
+      // choking on gas: the engine labours in a yellow fug
+      const bt = 0.6 + 0.4 * Math.sin(time * 3 + gn.x);
+      glow(gn.x + 5, gn.y + gn.h - 2.5, 0.6, 12, 0.3 * bt, 0.38 * bt, 0.04);
+      if (tk % 5 === 0) S(1, gn.x + 3 + Math.random() * 6, gn.y + gn.h - 3 - Math.random() * 2, 0.5, 2.2, 2.2, 0.16, 0.2, 0.03, 0.4, Math.random() * 6, Math.random());
+    }
   for (const d of drills) {
     drillLabel(d);
     if (!seen(d.y)) continue;
+    if (d.slow && d.rem) {
+      // hard ground: the bit runs hot
+      glow(d.x + DRILL_W / 2, d.y + 4.4, 1.2, 4, 1.1, 0.3, 0.05);
+      if (Math.random() < 0.5) S(5, d.x + Math.random() * DRILL_W, d.y + 4 + Math.random(), 0.8, 0.22, 0.22, 2.4, 0.9, 0.2, 0);
+    }
     const on = !!d.rem,
       sp = on ? d.spin || tk : 0;
     for (const lx of [d.x + 0.3, d.x + DRILL_W - 1]) {
@@ -957,6 +978,32 @@ function draw3D(G, dt, flat) {
   // ---- shells, bombs and meteors
   for (const s of shells) {
     const ang = Math.atan2(s.vy || 1, s.vx || 0) - 1.571;
+    if (!s.burrow && s.kind !== 'driller' && s.vy > 0.05 && !flat) {
+      // where it is going to land: a mark on the ground that tightens as it comes
+      let gy = Math.max(SKY - 12, Math.floor(s.y));
+      const lx0 = s.x + (s.vx * Math.max(0, SKY - s.y)) / s.vy,
+        lxi = Math.max(0, Math.min(W - 1, Math.round(lx0)));
+      while (gy < H - 1 && !SOLID[g[gy * W + lxi]]) gy++;
+      if (gy - s.y > 2 && seen(gy, 4)) {
+        const lx = s.x + (s.vx * (gy - s.y)) / s.vy,
+          near = Math.max(0, Math.min(1, 1 - (gy - s.y) / 150)),
+          big = isMet(s.kind) ? 2 : s.kind === 'gas' ? 0.8 : 1,
+          gas = s.kind === 'gas',
+          rr = (2.2 + (1 - near) * 5) * big,
+          k = 0.35 + 0.65 * near;
+        S(3, lx, gy - 0.2, -0.4, rr * 2, rr * 0.9, gas ? 0.7 * k : 1.5 * k, gas ? 1.3 * k : 0.22 * k, 0.08 * k, 0);
+        S(2, lx, gy - 5, -0.4, 0.5, 10, gas ? 0.3 * k : 0.7 * k, gas ? 0.6 * k : 0.1 * k, 0.04 * k, 0);
+        B(lx - 0.5, gy - 1.6 - ((tk >> 2) & 1) * 0.5, -0.5, 1, 0.5, 0.3, gas ? 0xc8e040 : 0xff5030, 1.5 * k, 0.6);
+        B(lx - 0.5, gy - 1.6 - ((tk >> 2) & 1) * 0.5, -0.5, 1, 0.5, 0.3, gas ? 0xc8e040 : 0xff5030, 1.5 * k, -0.6);
+      }
+    }
+    if (s.kind === 'gas') {
+      B(s.x - 0.4, s.y - 1.8, 1.3, 0.8, 1.9, 0.8, 0x8a9a20, 0.5, ang);
+      B(s.x - 0.42, s.y - 1.0, 1.28, 0.84, 0.3, 0.84, 0xe8f060, 1.2, ang);
+      glow(s.x, s.y - 1, 1.2, 4, 0.35, 0.5, 0.06);
+      if ((tk & 1) === 0) S(1, s.x, s.y - 2.5 - Math.random() * 3, 1.4, 1.6, 1.6, 0.2, 0.26, 0.04, 0.3, Math.random() * 6, Math.random());
+      continue;
+    }
     if (s.kind === 'giant') {
       B(s.x - 3, s.y - 3, 0, 6, 6, 4, 0x6a3018, 0.5, time * 2);
       B(s.x - 2.2, s.y - 2.2, -0.3, 4.4, 4.4, 4.4, 0xffb050, 2.4, -time * 3);
