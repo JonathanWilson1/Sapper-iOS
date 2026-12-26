@@ -120,6 +120,11 @@ function openDebug() {
 function pause() {
   if (state !== 'play') return;
   state = 'paused';
+  const left = batteries.filter(b => !b.done).length;
+  $('pauseInfo').innerHTML =
+    `<span>${fmtT(Math.floor(game.t))}</span><span>${game.events ? 'WAVE ' + game.events : 'NO ATTACKS YET'}</span>` +
+    (batteries.length ? `<span>⚑ ${batteries.length - left}/${batteries.length}</span>` : '') +
+    `<span class="gold">◆ ${Math.floor(gold)}</span>`;
   show('pause', true);
 }
 function resume() {
@@ -144,12 +149,16 @@ function toMenu() {
 }
 function updateBest() {
   const b = game.best,
-    bs = +(localStorage.getItem('sapper.bestScore') || 0);
-  $('bestStat').textContent = b ? `BEST SCORE ${bs.toLocaleString()} · HELD ${fmtT(b)}` : '';
-  $('rankStat').textContent = rankLine();
+    bs = +(localStorage.getItem('sapper.bestScore') || 0),
+    xp = getXP(),
+    k = rankOf(xp),
+    nx = RANKS[k + 1];
+  $('rankBadge').innerHTML = rankBadge(k);
+  $('rankStat').innerHTML = `<b>${RANKS[k][0]}</b><span>${nx ? `${xp.toLocaleString()} / ${nx[1].toLocaleString()}` : xp.toLocaleString() + ' XP'}</span>`;
+  $('xpFill').style.transform = `scaleX(${rankFrac(xp)})`;
+  $('bestStat').textContent = b ? `BEST ${bs.toLocaleString()} · HELD ${fmtT(b)}` : 'NO GAMES ON RECORD YET';
   const ds = +(localStorage.getItem('sapper.daily.' + todayKey()) || 0);
-  $('dailyStat').textContent =
-    `TODAY (${todayLabel()}): ` + (ds ? `BEST ${ds.toLocaleString()}` : 'NOT PLAYED YET');
+  $('dailyStat').textContent = todayLabel() + (ds ? ` · BEST ${ds.toLocaleString()}` : ' · NOT PLAYED');
 }
 $('startBtn').onclick = () => startGame();
 $('campBtn').onclick = () => startGame({ tutorial: true });
@@ -200,7 +209,7 @@ $('atkTray').addEventListener('pointerdown', e => {
   e.preventDefault();
   sfx.init();
   it.classList.add('press');
-  setTimeout(() => it.classList.remove('press'), 180);
+  setTimeout(() => it.classList.remove('press'), 220);
   sendAttack(it.dataset.atk);
 });
 $('spectBtn').onclick = () => {
@@ -234,7 +243,7 @@ $('roomClose').onclick = () => {
 $('dailyBtn').onclick = () => startGame({ daily: true });
 $('perkList').addEventListener('click', e => {
   const b = e.target.closest('button[data-perk]');
-  if (b) takePerk(b.dataset.perk);
+  if (b && performance.now() - (offerPerk.at || 0) > 450) takePerk(b.dataset.perk); // the chooser can appear mid-tap: don't let that tap pick a boon
 });
 $('objStat').addEventListener('pointerdown', () => {
   const b = nearestBattery(); // look at the nearest battery still standing
@@ -256,12 +265,22 @@ $('helpBack').onclick = () => {
   if (state === 'menu') show('menu', true);
   else show('pause', true);
 };
-$('soundBtn').onclick = () => {
+const soundLabel = () => {
+  for (const id of ['soundBtn', 'pauseSoundBtn']) {
+    $(id).textContent = 'Sound ' + (sfx.on ? 'On' : 'Off');
+    $(id).classList.toggle('off', !sfx.on);
+  }
+};
+$('soundBtn').onclick = $('pauseSoundBtn').onclick = () => {
   sfx.init();
   sfx.setOn(!sfx.on);
-  $('soundBtn').textContent = 'Sound: ' + (sfx.on ? 'On' : 'Off');
+  soundLabel();
 };
-$('soundBtn').textContent = 'Sound: ' + (sfx.on ? 'On' : 'Off');
+soundLabel();
+$('pauseHelpBtn').onclick = () => {
+  show('pause', false);
+  show('help', true);
+};
 $('pauseBtn').onclick = pause;
 $('resumeBtn').onclick = resume;
 $('restartBtn').onclick = () => startGame();
@@ -269,3 +288,14 @@ $('quitBtn').onclick = toMenu;
 $('againBtn').onclick = () => startGame();
 $('overMenuBtn').onclick = toMenu;
 $('menu').addEventListener('pointerdown', () => sfx.init());
+// the game-over screen arrives while fingers are still digging: ignore taps for the first half second
+$('over').addEventListener(
+  'click',
+  e => {
+    if (performance.now() - (gameOver.shownAt || 0) < 500) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  },
+  true
+);

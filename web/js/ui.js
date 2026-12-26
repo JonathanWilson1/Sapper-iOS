@@ -204,106 +204,95 @@ function haptic(kind) {
 }
 
 // ---------- UI
+// Toasts are field telegrams: a strip of paper that slides up above the tray.
 function toast(msg) {
   const t = $('toast');
   t.textContent = msg;
-  t.style.opacity = 1;
+  t.style.opacity = '';
+  t.classList.remove('show');
+  void t.offsetWidth; // restart the slide-in
+  t.classList.add('show');
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => (t.style.opacity = 0), 2600);
+  toast.t = setTimeout(() => t.classList.remove('show'), 2600 + Math.min(2400, msg.length * 22));
 }
-const ICONS = {
-  room: ['...##...', '..####..', '.######.', '##.##.##', '##.##.##', '########', '##....##', '##....##'],
-  upg: ['...#....', '..###...', '.#####..', '###.###.', '...#....', '...#....', '...#....', '........'],
-  repair: ['........', '...##...', '...##...', '.######.', '.######.', '...##...', '...##...', '........'],
+function hideNotes() {
+  $('toast').classList.remove('show');
+  $('banner').classList.remove('show');
+}
+// ---------- icons: small inline drawings shared by the tray, the menus and the cards
+const shellIc = (x, y) =>
+  `<path d="M${x} ${y}h5v7c0 3.500-2.500 6-2.500 6s-2.500-2.500-2.500-6z" fill="#d2aa4e"/><path d="M${x + 2.5} ${y - 2}v-5" stroke="#eadfbd" stroke-width="1.400" opacity=".55"/>`;
+const IC = {
+  prop: '<rect x="3" y="5" width="26" height="6" rx="1" fill="#a87440"/><rect x="5" y="11" width="5" height="18" fill="#8a5a2e"/><rect x="22" y="11" width="5" height="18" fill="#8a5a2e"/><path d="M3 8h26M7.500 11v18M24.500 11v18" stroke="#3b2513" opacity=".7"/><path d="M16 11v4" stroke="#171613" stroke-width="1.500"/><circle cx="16" cy="19" r="7" fill="#ffd87a" opacity=".22"/><circle cx="16" cy="18.500" r="3.200" fill="#ffe29a"/>',
+  concrete:
+    '<g fill="#a7aaa0"><rect x="3" y="6" width="12" height="6"/><rect x="17" y="6" width="12" height="6"/><rect x="3" y="14" width="5" height="6"/><rect x="10" y="14" width="12" height="6"/><rect x="24" y="14" width="5" height="6"/><rect x="3" y="22" width="12" height="6"/><rect x="17" y="22" width="12" height="6"/></g><path d="M3 6.600h12M17 6.600h12M3 14.600h5M10 14.600h12M24 14.600h5M3 22.600h12M17 22.600h12" stroke="#dfe2d8" stroke-width="1.200"/>',
+  mg: '<path d="M17 19 9 29M21 19l5 10M19 19v9" stroke="#6d7848" stroke-width="2.400" stroke-linecap="round"/><rect x="1" y="13.200" width="5" height="2.600" fill="#777b73"/><rect x="5" y="11.500" width="15" height="6" rx="2.500" fill="#aeb3a9"/><path d="M8.500 11.500v6M11.500 11.500v6M14.500 11.500v6" stroke="#5c605a"/><rect x="19" y="9.500" width="8" height="9" rx="1" fill="#6c716a"/><rect x="27" y="10.500" width="3" height="7" rx="1" fill="#8a5a2e"/><path d="M21 18.500v4M23.200 18.500v6M25.400 18.500v8" stroke="#d2aa4e" stroke-width="1.600"/>',
+  room: '<path d="M3 29V13L16 3l13 10v16z" fill="#8a5a2e"/><path d="M3 13 16 3l13 10" fill="none" stroke="#c9945a" stroke-width="2.600" stroke-linejoin="round"/><rect x="11" y="16" width="10" height="13" fill="#171613"/><circle cx="16" cy="20.500" r="2.200" fill="#ffe29a"/><path d="M7 29V15.500M25 29V15.500" stroke="#5b3a1c" stroke-width="1.200"/>',
+  upg: '<path d="M6 17 16 7l10 10M6 27 16 17l10 10" fill="none" stroke="#e0b958" stroke-width="4.500"/>',
+  gen: '<rect x="4" y="12" width="24" height="13" rx="2" fill="#6d7848"/><rect x="6" y="25" width="5" height="3" fill="#3d4429"/><rect x="21" y="25" width="5" height="3" fill="#3d4429"/><circle cx="11.500" cy="18.500" r="4.600" fill="#171613"/><circle cx="11.500" cy="18.500" r="2" fill="#aeb3a9"/><path d="M24 3l-6.500 11h4.500l-2 9 7.500-12.500H23z" fill="#ffd24a" stroke="#171613" stroke-linejoin="round"/>',
+  pump: '<rect x="9" y="11" width="11" height="16" rx="1.500" fill="#aeb3a9"/><rect x="7" y="26" width="15" height="3" fill="#5c605a"/><rect x="20" y="14" width="8" height="3.400" fill="#777b73"/><path d="M14.500 11V6h8" fill="none" stroke="#8a5a2e" stroke-width="2.600" stroke-linecap="round"/><path d="M26 19.500c3.200 4.200 2.400 7.500 0 7.500s-3.200-3.300 0-7.500z" fill="#6fb0d8"/><path d="M11.500 14v10" stroke="#dfe2d8" stroke-width="1.200"/>',
+  miners:
+    '<path d="M9 28.500 21 9" stroke="#8a5a2e" stroke-width="3.400" stroke-linecap="round"/><path d="M11 4Q24 3 29.500 15.500" fill="none" stroke="#c4c9bf" stroke-width="3.800" stroke-linecap="round"/>',
+  hospital:
+    '<rect x="4" y="6" width="24" height="20" rx="2.500" fill="#eadfbd"/><path d="M13 9h6v4.500h5v6h-5V24h-6v-4.500H8v-6h5z" fill="#c8452e"/>',
+  mine: '<path d="M6 29 14 9M26 29 18 9M9.500 22h13M12 15.500h8" stroke="#8a5a2e" stroke-width="2.400" stroke-linecap="round"/><circle cx="16" cy="7.500" r="4.500" fill="none" stroke="#c4c9bf" stroke-width="2.200"/><path d="M16 12v11" stroke="#c4c9bf" stroke-width="1.200"/><rect x="13" y="23" width="6" height="5" fill="#e0b958"/>',
+  magazine: [5, 13, 21]
+    .map(
+      x =>
+        `<path d="M${x} 28V13c0-5 3-8.500 3-8.500s3 3.500 3 8.500v15z" fill="#d2aa4e"/><path d="M${x} 13c0-5 3-8.500 3-8.500s3 3.500 3 8.500z" fill="#8d9189"/><rect x="${x}" y="22" width="6" height="2" fill="#9a6a2a"/>`
+    )
+    .join(''),
+  listen:
+    '<circle cx="9" cy="23" r="4.500" fill="#eadfbd"/><path d="M15 23a6 6 0 0 0-6-6M21 23A12 12 0 0 0 9 11M27 23A18 18 0 0 0 9 5" fill="none" stroke="#e0b958" stroke-width="2.600" stroke-linecap="round"/>',
+  shovel:
+    '<path d="M24.500 5.500 14 17.500M21 3.500l6 4.500" stroke="#8a5a2e" stroke-width="3" stroke-linecap="round"/><path d="M10 14l8 8-4.500 5.500Q7 29.500 4.500 19.500z" fill="#c4c9bf"/><path d="M10 14l8 8" stroke="#5c605a" stroke-width="1.500"/>',
+  drill: '<rect x="10" y="3" width="12" height="6" rx="1" fill="#6c716a"/><path d="M9 9h14l-7 21z" fill="#c4c9bf"/><path d="M10.500 13.500 21 11.500M12 18.500l7.500-2M14 23.500l4-1.200" stroke="#171613" stroke-width="1.800"/>',
+  bolt: '<circle cx="16" cy="16" r="12" fill="none" stroke="#d2aa4e" stroke-width="2.500"/><path d="M18.500 5l-8 13h5l-2 9 8.500-13h-5z" fill="#ffd24a"/>',
+  armour:
+    '<rect x="5" y="5" width="22" height="22" rx="2" fill="#aeb3a9"/><path d="M5.500 6h21" stroke="#e6e9df" stroke-width="1.500"/><g fill="#3b3d3a"><circle cx="9" cy="9.500" r="1.600"/><circle cx="23" cy="9.500" r="1.600"/><circle cx="9" cy="23" r="1.600"/><circle cx="23" cy="23" r="1.600"/></g><path d="M10 19.500l6-6 6 6" fill="none" stroke="#3b3d3a" stroke-width="2.600"/>',
+  belt:
+    '<rect x="1" y="15.500" width="30" height="5" fill="#6d7848"/>' +
+    [0, 1, 2, 3, 4]
+      .map(
+        i =>
+          `<rect x="${4 + i * 5.2}" y="11" width="3.600" height="14" fill="#e0b958"/><path d="M${4 + i * 5.2} 11l1.800-5.500 1.800 5.500z" fill="#c4c9bf"/>`
+      )
+      .join(''),
+  burst:
+    '<path d="M16 2 18.300 10.500 25.900 6.100 21.500 13.700 30 16 21.500 18.300 25.900 25.900 18.300 21.500 16 30 13.700 21.500 6.100 25.900 10.500 18.300 2 16 10.500 13.700 6.100 6.100 13.700 10.500Z" fill="#d9523a"/><circle cx="16" cy="16" r="4.500" fill="#ffd24a"/>',
+  barrage: `<g transform="rotate(24 16 16)">${shellIc(4.5, 10)}${shellIc(13.5, 14)}${shellIc(22.5, 9)}</g>`,
+  raid: '<path d="M6 20C6 11 10 6 17 6s10 5 10 12v2l3 4H14l-2-2.500H6z" fill="#7d8872"/><path d="M9 17c1-6 4-8.500 8-8.500" fill="none" stroke="#aab59c" stroke-width="1.600" stroke-linecap="round"/><path d="M2 30l13-3.500" stroke="#c4c9bf" stroke-width="2.200" stroke-linecap="round"/>',
+  brodie:
+    '<ellipse cx="16" cy="20.500" rx="14" ry="4.200" fill="#5d6840"/><path d="M7 19.500c0-7.500 4-11.500 9-11.500s9 4 9 11.500z" fill="#8a9460"/><path d="M10 17c.5-4 2.500-6.500 6-6.500" fill="none" stroke="#b6c08c" stroke-width="1.600" stroke-linecap="round"/>',
+  tunnel:
+    '<circle cx="14.500" cy="19.500" r="9" fill="#6c716a"/><circle cx="11.500" cy="16.500" r="2.500" fill="#c4c9bf" opacity=".55"/><path d="M19 11.500c2-5 5-5.500 7-4.500" fill="none" stroke="#a87440" stroke-width="2"/><path d="M27 2.500l1 3 3 1-3 1-1 3-1-3-3-1 3-1z" fill="#ffd24a"/>',
+  heavy:
+    '<path d="M10 3h12v12c0 7-6 14-6 14s-6-7-6-14z" fill="#d2aa4e"/><rect x="10" y="7" width="12" height="3" fill="#9a6a2a"/><path d="M10 15c0 7 6 14 6 14s6-7 6-14z" fill="#8d9189"/>',
+  driller:
+    '<path d="M10 2h12l-2.500 5h-7z" fill="#6c716a"/><rect x="11" y="7" width="10" height="10" rx="1" fill="#d9523a"/><path d="M10 17h12l-6 13z" fill="#c4c9bf"/><path d="M11.500 20.500l8.500-1.500M13.200 24.500l5.500-1" stroke="#171613" stroke-width="1.600"/>',
+  meteor:
+    '<path d="M3 3 23 14l-9 9z" fill="#d9523a"/><path d="M8 8l13 8-5 5z" fill="#ffd24a"/><circle cx="21" cy="21" r="7.500" fill="#7a5644"/><circle cx="19" cy="19" r="2" fill="#3a2a22"/><circle cx="24" cy="23.500" r="1.500" fill="#3a2a22"/>',
+  ore: '<path d="M16 3l7 8.500-7 8.500-7-8.500z" fill="#ffd24a"/><path d="M16 3l7 8.500H9z" fill="#fff0b0"/><path d="M7 17l4.500 5.500L7 28l-4.500-5.500zM25 17l4.500 5.500L25 28l-4.500-5.500z" fill="#d2aa4e"/>',
+  lucky:
+    '<path d="M8 27V15a8 8 0 0 1 16 0v12h-5V15a3 3 0 0 0-6 0v12z" fill="#e0b958"/><g fill="#171613"><circle cx="10.500" cy="23" r="1"/><circle cx="21.500" cy="23" r="1"/><circle cx="10.800" cy="16" r="1"/><circle cx="21.200" cy="16" r="1"/></g>',
+  snow: '<path d="M16 3v26M4.700 9.500l22.600 13M27.300 9.500 4.700 22.500" stroke="#9fd0ea" stroke-width="2.600" stroke-linecap="round"/><circle cx="16" cy="16" r="3.200" fill="#eadfbd"/>',
+  crate:
+    '<rect x="4" y="8" width="24" height="18" fill="#8a5a2e"/><path d="M4 14h24M4 20h24M4 8l24 18M28 8 4 26" stroke="#5b3a1c" stroke-width="1.600"/><rect x="4" y="8" width="24" height="18" fill="none" stroke="#c9945a" stroke-width="2"/>',
+  tin: '<rect x="7" y="9" width="18" height="18" rx="2" fill="#aeb3a9"/><ellipse cx="16" cy="9" rx="9" ry="3" fill="#e6e9df"/><rect x="7" y="15" width="18" height="7" fill="#c8452e"/>',
+  flak: '<circle cx="12" cy="23" r="6" fill="none" stroke="#a87440" stroke-width="2.600"/><path d="M12 23 28.500 8" stroke="#aeb3a9" stroke-width="4" stroke-linecap="round"/><path d="M12 23 3 28" stroke="#6d7848" stroke-width="2.600" stroke-linecap="round"/><circle cx="12" cy="23" r="1.800" fill="#eadfbd"/>',
+  daily:
+    '<rect x="5" y="7" width="22" height="20" rx="2" fill="#eadfbd"/><path d="M5 9a2 2 0 0 1 2-2h18a2 2 0 0 1 2 2v4H5z" fill="#c8452e"/><path d="M10.500 4v6M21.500 4v6" stroke="#171613" stroke-width="2.400" stroke-linecap="round"/><path d="M9.500 18h3M14.500 18h3M19.500 18h3M9.500 22.500h3M14.500 22.500h3" stroke="#171613" stroke-width="2.400"/>',
+  depth: '<path d="M16 4v20M7 16l9 10 9-10" fill="none" stroke="currentColor" stroke-width="4.500"/>',
 };
-function drawIcon(cvs, id) {
-  const c = cvs.getContext('2d');
-  c.clearRect(0, 0, 16, 12);
-  const mat = { prop: TIMBER, bags: BAGS, concrete: CONC, lamp: LAMP, pump: PUMP, mg: MG }[id];
-  if (ICONS[id]) {
-    c.fillStyle = id === 'upg' ? '#e6bf4a' : id === 'room' ? '#d8d0bc' : '#c0503a';
-    ICONS[id].forEach((row, y) =>
-      [...row].forEach((ch, x) => {
-        if (ch === '#') c.fillRect(x + 4, y + 2, 1, 1);
-      })
-    );
-    return;
-  }
-  const col = (t, v) => `rgb(${palR[t * 8 + v]},${palG[t * 8 + v]},${palB[t * 8 + v]})`;
-  if (id === 'prop') {
-    for (let x = 2; x < 14; x++) {
-      c.fillStyle = col(TIMBER, (x * 3) & 7);
-      c.fillRect(x, 2, 1, 2);
-    }
-    for (let y = 4; y < 11; y++) {
-      c.fillStyle = col(TIMBER, y & 7);
-      c.fillRect(2, y, 1, 1);
-      c.fillRect(13, y, 1, 1);
-    }
-  } else if (id === 'lamp') {
-    c.fillStyle = '#555';
-    c.fillRect(7, 0, 1, 5);
-    c.fillStyle = '#ffe196';
-    c.fillRect(6, 5, 3, 3);
-    c.fillStyle = '#ffe19633';
-    c.fillRect(3, 4, 9, 7);
-  } else if (id === 'mg') {
-    for (let y = 6; y < 11; y++)
-      for (let x = 3; x < 13; x++) {
-        c.fillStyle = col(BAGS, (x + y) & 7);
-        c.fillRect(x, y, 1, 1);
-      }
-    c.fillStyle = '#1d211b';
-    c.fillRect(7, 4, 6, 1);
-    c.fillRect(6, 5, 3, 1);
-  } else if (id === 'drill') {
-    c.fillStyle = '#5a5c60';
-    c.fillRect(5, 0, 6, 1);
-    c.fillRect(7, 1, 2, 3);
-    for (let y = 4; y < 9; y++)
-      for (let x = 6; x < 10; x++) {
-        c.fillStyle = (x + y) & 3 ? '#4e5056' : '#aa8c28';
-        c.fillRect(x, y, 1, 1);
-      }
-    c.fillStyle = '#c9cdd2';
-    c.fillRect(7, 9, 2, 1);
-    c.fillRect(7.5, 10, 1, 2);
-  } else if (id === 'gen') {
-    for (let y = 4; y < 11; y++)
-      for (let x = 1; x < 15; x++) {
-        c.fillStyle = col(HQ, (x * y) & 7);
-        c.fillRect(x, y, 1, 1);
-      }
-    c.fillStyle = '#232822';
-    c.fillRect(3, 6, 4, 4);
-    c.fillStyle = '#a9b39a';
-    c.fillRect(4, 7, 2, 2);
-    c.fillStyle = '#ffe9a8';
-    c.fillRect(9, 6, 1, 1);
-    c.fillRect(11, 6, 1, 1);
-    c.fillStyle = '#2a2420';
-    c.fillRect(12, 1, 2, 3);
-  } else if (id === 'pump') {
-    for (let y = 3; y < 10; y++)
-      for (let x = 4; x < 12; x++) {
-        c.fillStyle = col(PUMP, (x * y) & 7);
-        c.fillRect(x, y, 1, 1);
-      }
-    c.fillStyle = '#9fb7c8';
-    c.fillRect(7, 5, 2, 2);
-    c.fillStyle = '#3a6a90';
-    c.fillRect(12, 8, 3, 1);
-  } else {
-    const h = id === 'bags' ? 5 : 7;
-    for (let y = 0; y < h; y++)
-      for (let x = 1; x < 15; x++) {
-        let v = (x * 5 + y * 3) & 7;
-        c.fillStyle = col(mat, v);
-        if (id === 'bags' && ((x + ((y & 1) << 1)) & 3) === 0) c.fillStyle = '#5a4c34';
-        c.fillRect(x, 11 - h + y, 1, 1);
-      }
-  }
-}
+// which drawing goes with which upgrade / boon / attack
+const IC_FOR = {
+  shovel: 'shovel', drill: 'drill', armour: 'armour', atk: 'burst', // upgrades (gen, mg, pump read as upgrades below)
+  crew: 'shovel', shift: 'brodie', rich: 'ore', deep: 'bolt', plate: 'armour', shelter: 'room', cool: 'snow', timber: 'prop', salvage: 'crate', rations: 'tin',
+};
+const icon = id => `<svg class="ic" viewBox="0 0 32 32" aria-hidden="true">${IC[IC_FOR[id] || id] || IC.upg}</svg>`;
+const upIcon = id => icon({ gen: 'bolt', mg: 'belt' }[id] || id);
+for (const el of document.querySelectorAll('[data-ic]')) el.innerHTML = icon(el.dataset.ic);
+
 function buildTray() {
   const tray = $('tray');
   tray.innerHTML = '';
@@ -311,42 +300,123 @@ function buildTray() {
     const el = document.createElement('div');
     el.className = 'item';
     el.dataset.id = it.id;
-    const ic = document.createElement('canvas');
-    ic.width = 16;
-    ic.height = 12;
-    drawIcon(ic, it.id);
-    el.append(ic);
-    const b = document.createElement('b');
-    b.textContent = it.name;
-    el.append(b);
-    const i = document.createElement('i');
-    i.textContent =
-      it.kind === 'draw' ? 'DRAW' : it.id === 'upg' ? 'SHOP' : it.id === 'room' ? 'BUILD' : '◆' + it.cost;
-    el.append(i);
+    const sub = it.kind === 'draw' ? 'DRAW' : it.id === 'upg' ? 'SHOP' : it.id === 'room' ? 'BUILD' : it.cost ? '◆' + it.cost : 'FREE';
+    el.innerHTML = `${icon(it.id)}<b>${it.name}</b><i${it.kind === 'stamp' ? ' class="cost"' : ''}>${sub}</i>`;
     tray.append(el);
   }
+  goldShown = Math.floor(gold);
+  hudCache = {};
 }
 function refreshTray() {
   for (const el of $('tray').children) {
     const it = ITEM[el.dataset.id];
     el.classList.toggle('poor', it.cost > gold);
-    el.classList.toggle('sel', it.kind === 'draw' && drawMode);
+    if (it.kind === 'draw') {
+      el.classList.toggle('sel', drawMode);
+      setText(el.lastChild, drawMode ? 'ON' : 'DRAW');
+    } else if (it.id === 'room') {
+      el.classList.toggle('sel', !!roomPending);
+      setText(el.lastChild, roomPending ? 'CANCEL' : 'BUILD');
+    }
   }
+}
+// the HUD is touched every frame, so only write to the page when a value has actually changed
+let hudCache = {},
+  goldShown = 0,
+  goldBumpAt = 0;
+function setText(el, v) {
+  if (el.textContent !== v) el.textContent = v;
+}
+function hudSet(id, v) {
+  if (hudCache[id] === v) return;
+  hudCache[id] = v;
+  $(id).textContent = v;
+}
+function hudClass(id, cls, on) {
+  const k = id + '.' + cls;
+  if (hudCache[k] === on) return;
+  hudCache[k] = on;
+  $(id).classList.toggle(cls, on);
 }
 function updateHUD() {
   const t = Math.floor(game.t);
-  $('timeStat').textContent =
-    String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
-  $('goldStat').textContent = '◆ ' + gold;
+  hudSet('timeTxt', String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'));
+  hudSet('waveTxt', game.events ? 'WAVE ' + game.events : '');
+  // under fire: shells in the air, raiders you can see, or a storm overhead
+  hudClass('timeStat', 'alert', shells.length > 0 || rainUntil > game.t || soldiers.some(s => !s.tun || s.revealed));
+  // gold rolls toward its real value so income and spending read as movement
+  const gNow = Math.floor(gold);
+  if (goldShown !== gNow) {
+    const d = gNow - goldShown,
+      now = performance.now();
+    if (Math.abs(d) >= 5 && now - goldBumpAt > 420) {
+      goldBumpAt = now;
+      const gs = $('goldStat');
+      gs.classList.remove('up', 'down');
+      void gs.offsetWidth;
+      gs.classList.add(d > 0 ? 'up' : 'down');
+    }
+    goldShown += Math.abs(d) > 600 ? d : Math.sign(d) * Math.max(1, Math.ceil(Math.abs(d) * 0.16));
+    hudSet('goldTxt', String(goldShown));
+  }
   const tot = gens.reduce((a, gn) => a + Math.max(0, gn.hp), 0),
     mx = gens.reduce((a, gn) => a + gn.max, 0) || 1,
     weak = gens.reduce((a, gn) => Math.min(a, gn.hp / gn.max), 1);
-  $('hqFill').style.width = (tot / mx) * 100 + '%';
-  $('hqBar').classList.toggle('hurt', weak < 0.35);
+  const w = Math.round((tot / mx) * 100) + '%';
+  if (hudCache.hqW !== w) {
+    hudCache.hqW = w;
+    $('hqFill').style.transform = `scaleX(${tot / mx})`;
+  }
+  hudClass('hqBar', 'hurt', weak < 0.35);
+  hudClass('hqBar', 'last', gens.length === 1 && !tut.on && game.t > 30);
   const rate = gens.reduce((a, gn) => a + genEff(gn), 0) * 60;
-  $('hqText').textContent = `GEN ${gens.length} · ${Math.round(rate)}◆/m`;
+  hudSet('hqText', `GEN ${gens.length} · ${Math.round(rate)}◆/m`);
   refreshTray();
+  if (tick % 15 === 0) updateSide();
+  if (net.on && net.started && !$('atkTray').hidden) refreshAtkTray();
 }
+// the column under the minimap: depth, miners, enemy batteries (tap to look), relics
+function updateSide() {
+  const up2 = diggers.reduce((a, d) => a + (d.down ? 0 : 1), 0),
+    down = diggers.length - up2,
+    left = batteries.filter(b => !b.done).length;
+  const html =
+    `<span class="oc">${icon('depth')}${game.deep || 0}</span>` +
+    `<span class="oc${down ? ' bad' : ''}">${icon('miners')}${up2}${down ? '<u>-' + down + '</u>' : ''}</span>` +
+    (batteries.length ? `<span class="oc bt">⚑ ${batteries.length - left}/${batteries.length}</span>` : '') +
+    (game.relics ? `<span class="oc rl">★ ${game.relics}</span>` : '');
+  if (hudCache.side !== html) {
+    hudCache.side = html;
+    $('objStat').innerHTML = html;
+  }
+}
+function refreshAtkTray() {
+  const cool = (sendAttack.cool || 0) > performance.now();
+  for (const el of $('atkTray').children) {
+    if (!el.dataset.atk) continue;
+    const a = ATTACKS.find(x => x.id === el.dataset.atk);
+    el.classList.toggle('poor', a.cost > gold);
+    el.classList.toggle('cool', cool);
+  }
+}
+// roll a number up to its value (game-over score)
+function tickNumber(el, to, ms = 900) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || to <= 0) {
+    el.textContent = to.toLocaleString();
+    return;
+  }
+  const t0 = performance.now();
+  (function step(now) {
+    const k = Math.min(1, (now - t0) / ms),
+      e = 1 - (1 - k) ** 3;
+    el.textContent = Math.round(to * e).toLocaleString();
+    if (k < 1 && el.isConnected) requestAnimationFrame(step);
+  })(t0);
+}
+// a light tick under the thumb for every button
+document.addEventListener('pointerdown', e => {
+  if (e.target.closest && e.target.closest('button')) haptic('light');
+});
 
 // ---------- input
 const pointers = new Map();
@@ -572,6 +642,7 @@ function endPointer(e) {
         );
       } else toast(`Drag ${it.name} out of the tray and drop it`);
     }
+    if (dragItem.el) dragItem.el.classList.remove('down');
     dragItem = null;
     ghostPos = null;
     return;
@@ -618,9 +689,14 @@ $('tray').addEventListener('pointerdown', e => {
   e.preventDefault();
   if (el.hasPointerCapture && el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
   sfx.init();
-  dragItem = { id: el.dataset.id, pid: e.pointerId, sx: e.clientX, sy: e.clientY, active: false };
+  dragItem = { id: el.dataset.id, pid: e.pointerId, sx: e.clientX, sy: e.clientY, active: false, el };
+  el.classList.add('down');
+  haptic('light');
   if (ITEM[el.dataset.id].kind === 'action') dragItem.noDrag = true;
 });
+// A tap on ROOM or UPGRADE opens a sheet under the finger. Without this the click that follows the touch
+// lands on whatever button the sheet put there (it used to hit Cancel and shut the sheet again).
+$('tray').addEventListener('touchend', e => e.preventDefault(), { passive: false });
 cv.addEventListener(
   'wheel',
   e => {
@@ -639,7 +715,7 @@ cv.addEventListener(
 document.addEventListener(
   'touchmove',
   e => {
-    if (!e.target.closest('.card')) e.preventDefault();
+    if (!e.target.closest('.card, .scroll')) e.preventDefault();
   },
   { passive: false }
 );

@@ -155,18 +155,33 @@ function warStatus(t) {
 function warLobby() {
   const box = $('warPlayers');
   box.textContent = '';
+  const ids = Object.keys(net.players);
   if (net.code) {
     const c = document.createElement('div');
     c.className = 'code';
     c.textContent = net.code;
-    box.append(c);
+    const l = document.createElement('div');
+    l.className = 'codelabel';
+    l.textContent = net.host ? 'GAME CODE — TELL YOUR MATES' : 'GAME CODE';
+    box.append(l, c);
   }
-  for (const [id, p] of Object.entries(net.players)) {
+  ids.forEach((id, k) => {
     const d = document.createElement('div');
-    d.textContent = (id === net.myId ? '★ ' : '') + cleanName(p.name);
+    d.className = 'slot' + (id === net.myId ? ' me' : '');
+    d.textContent = (id === net.myId ? '★ ' : '') + cleanName(net.players[id].name);
+    d.dataset.n = k + 1;
     box.append(d);
-  }
-  $('warStart').hidden = !(net.host && Object.keys(net.players).length >= 2 && !net.started);
+  });
+  if (net.code)
+    for (let k = ids.length; k < 4; k++) {
+      const d = document.createElement('div');
+      d.className = 'slot open';
+      d.textContent = 'OPEN';
+      d.dataset.n = k + 1;
+      box.append(d);
+    }
+  $('warStart').hidden = !(net.host && ids.length >= 2 && !net.started);
+  $('warScr').classList.toggle('inlobby', !!net.code);
 }
 function netReset() {
   const peer = net.peer;
@@ -183,7 +198,8 @@ function netReset() {
   show('warTabs', false);
   show('atkTray', false);
   show('spectBtn', false);
-  document.body.classList.remove('war');
+  show('netNote', false);
+  document.body.classList.remove('war', 'rival');
 }
 // a failed host/join attempt: clear everything so the Host and Join buttons work again, and say why
 function netFail(msg) {
@@ -865,6 +881,7 @@ function setView(id) {
   show('tray', mine && state === 'play');
   show('mini', mine && state === 'play');
   show('atkTray', !mine && net.alive && state === 'play');
+  document.body.classList.toggle('rival', !mine);
   if (!mine) {
     const p = net.players[id],
       vg = p && p.view ? p.view.gens : [];
@@ -915,16 +932,27 @@ function refreshTabs() {
       b.append(document.createElement('span'), document.createElement('br'), document.createElement('span'));
       tabs.append(b);
     }
-    const cls = (net.view === id ? 'on ' : '') + (dead ? 'dead' : '');
+    const cls = (net.view === id ? 'on ' : '') + (dead ? 'dead' : info === 'NO SIGNAL' ? 'away' : info === 'PAUSED' ? 'held' : '');
     if (b.className !== cls) b.className = cls;
     if (b.children[0].textContent !== name) b.children[0].textContent = name;
     if (b.children[2].textContent !== info) b.children[2].textContent = info;
   }
+  const lost = net.link === 'lost';
+  if ($('netNote').hidden === lost) show('netNote', lost);
+  const rb = $('rivalBar'),
+    rp = net.view !== 'me' && net.players[net.view];
+  if (rb && rp) {
+    const st = !rp.alive ? 'FALLEN' : rp.away ? 'NO SIGNAL' : rp.z ? 'PAUSED' : '';
+    const txt = `${cleanName(rp.name)}'S BUNKER · ${rp.gens ?? '?'} GEN · ◆${rp.gold ?? '?'}${st ? ' · ' + st : ''}`;
+    if (rb.textContent !== txt) rb.textContent = txt;
+    const rc = st === 'NO SIGNAL' ? 'away' : st === 'FALLEN' ? 'dead' : '';
+    if (rb.className !== rc) rb.className = rc;
+  }
 }
 function buildAtkTray() {
-  $('atkTray').innerHTML = ATTACKS.map(
-    a => `<div class="item" data-atk="${a.id}"><b style="font-size:12px">${a.name}</b><i>◆${a.cost}</i></div>`
-  ).join('');
+  $('atkTray').innerHTML =
+    '<div id="rivalBar"></div>' +
+    ATTACKS.map(a => `<div class="item" data-atk="${a.id}">${icon(a.id)}<b>${a.name}</b><i class="cost">◆${a.cost}</i></div>`).join('');
 }
 function sendAttack(kind) {
   const a = ATTACKS.find(x => x.id === kind),
@@ -1454,14 +1482,16 @@ function renderRival() {
     cam.zoom = sv.cz;
     scale = sv.scale;
   }
-  ctx.fillStyle = '#000a';
-  ctx.fillRect(0, cv.height - trayPx - 28 * dpr, cv.width, 28 * dpr);
-  ctx.fillStyle = '#f0d68a';
-  ctx.font = `bold ${13 * dpr}px ui-monospace,Menlo,monospace`;
-  ctx.textAlign = 'center';
-  ctx.fillText(
-    `${p.name}'S BUNKER  ·  ${p.gens ?? '?'} GENERATORS  ·  ◆${p.gold ?? '?'}${p.alive ? (p.away ? '  ·  NO SIGNAL' : p.z ? '  ·  PAUSED' : '') : '  ·  FALLEN'}`,
-    cv.width / 2,
-    cv.height - trayPx - 9 * dpr
-  );
+  if (state === 'spectate') {
+    ctx.fillStyle = '#000a';
+    ctx.fillRect(0, cv.height - trayPx - 28 * dpr, cv.width, 28 * dpr);
+    ctx.fillStyle = '#f0d68a';
+    ctx.font = `bold ${13 * dpr}px ui-monospace,Menlo,monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      `${p.name}'S BUNKER  ·  ${p.gens ?? '?'} GENERATORS  ·  ◆${p.gold ?? '?'}${p.alive ? (p.away ? '  ·  NO SIGNAL' : p.z ? '  ·  PAUSED' : '') : '  ·  FALLEN'}`,
+      cv.width / 2,
+      cv.height - trayPx - 9 * dpr
+    );
+  }
 }

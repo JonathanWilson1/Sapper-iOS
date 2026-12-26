@@ -15,12 +15,12 @@ The scripts are ordinary `<script>` tags, loaded in the order `index.html` lists
 | `deep.js` | Buried finds (crates, duds, relics), relic boons (`PERKS`, `perks`), enemy batteries and the win, depth milestones, rank/XP |
 | `render.js` | Camera and zoom, entity sprites (`drawEntities`), unlit overlays (`drawOverlays`, `wlabel`), the dig loupe, the minimap, and the canvas fallback renderer |
 | `gfx.js` | The WebGL2 renderer: material shader, flood-fill light map, sky, bloom, shockwaves. Used whenever `gfx.ok` |
-| `ui.js` | Synthesised sound (`sfx`), toasts and banners, tray and HUD, all touch/mouse input |
+| `ui.js` | Synthesised sound (`sfx`), toasts, the icon set (`IC`, `icon()`), tray and HUD, all touch/mouse input |
 | `flow.js` | `startGame()`, `gameOver()`, pause/resume, menu |
 | `share.js` | Replay capture, the GIF encoder, the share card and Share button |
 | `multiplayer.js` | Trench War: lobby, PeerJS messages, bunker snapshots, rival pages, attacks |
 | `debug.js` | Debug menu (shown after visiting the page once with `?debug`), plus wiring for every menu button |
-| `main.js` | Title art, the main loop (`frame` → `update` / `render`), update check, the `window.__sapper` test hook, start-up |
+| `main.js` | The pixel title for the share card, the main loop (`frame` → `update` / `render`), update check, the `window.__sapper` test hook, start-up |
 
 ## One frame
 `frame()` runs `update()` at a fixed 60 ticks a second, then `render()` once.
@@ -51,6 +51,15 @@ In play it also processes dig marks and runs the director.
 - Text drawn with the sprites must go through `wlabel()` so it lands on the top canvas, sharp and unlit.
 - Replay (share GIF) frames are drawn with `gfx.flat = true`: plain cell colours, no grain.
 - `gfx.q` drops the internal resolution a notch when frames run long.
+
+## The interface
+Everything that isn't the dug earth is plain HTML and CSS over the canvases, styled in `css/style.css` as a tunnelling company's kit: stencilled paint (`--f-st`, DIN Condensed and fallbacks), typewriter paper (`--f-ty`), riveted steel, brass plates, enamel signs. System fonts only, so nothing extra to cache.
+- **Icons** are inline SVG strings in `IC` (`ui.js`); `icon(id)` returns one for a tray item, room, upgrade, boon or attack (`IC_FOR` maps ids that share a drawing).
+- **HUD** (`updateHUD`): values go through `hudSet` / `hudClass`, which only touch the page when something changed. Gold rolls toward its real value. The clock plate turns red while shells, raiders or a storm are about. The chips under the minimap (`updateSide`) show depth, miners, batteries and relics.
+- **Banners** (`banner()` in `director.js`) pick red, brass or plain from the title (`BANNER_BAD`, `BANNER_GOOD`). **Toasts** are the paper strip above the tray. Hide both with `hideNotes()`.
+- **Sheets** (rooms, upgrades) are lists of `button.rowcard`; the relic chooser is three `button.perk` cards.
+- A tap on a tray item opens a sheet under the finger, so the tray cancels the click that follows the touch; the relic chooser and game-over screen ignore taps for their first half second.
+- Fonts stay at 14px or more and touch targets at 44px or more. `prefers-reduced-motion` switches the animation off.
 
 ## The world
 - The grid is `W×H` = 192×440 cells, indexed `i = y*W + x`. Rows 0 to about 44 are sky.

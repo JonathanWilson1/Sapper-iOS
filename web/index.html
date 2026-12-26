@@ -24,114 +24,172 @@
 <div class="scanlines"></div>
 
 <div id="hud" hidden>
-  <button id="pauseBtn" aria-label="Pause">II</button>
-  <div class="stat" id="timeStat">00:00</div>
-  <div class="stat gold" id="goldStat">◆ 0</div>
+  <button id="pauseBtn" aria-label="Pause"><i></i><i></i></button>
+  <div class="stat" id="timeStat"><b id="waveTxt"></b><span id="timeTxt">00:00</span></div>
+  <div class="stat gold" id="goldStat"><i class="coin"></i><span id="goldTxt">0</span></div>
   <div id="hqBar"><div id="hqFill"></div><span id="hqText">GENERATORS</span></div>
 </div>
-<div id="banner"></div>
-<div id="tut" hidden><div id="tutStep"></div><div id="tutText"></div><button id="tutSkip">Skip tutorial</button></div>
-<div id="toast"></div>
+<div id="banner" role="status"></div>
+<div id="tut" hidden><div id="tutStep"></div><div id="tutBar"><i></i></div><div id="tutText"></div><button id="tutSkip">Skip tutorial</button></div>
+<div id="toast" role="status"></div>
 <canvas id="mini" width="48" height="110" hidden></canvas>
 <div id="objStat"></div>
+<div id="netNote" hidden><i></i>NO SIGNAL — RECONNECTING</div>
 <div id="tray" hidden></div>
 <div id="atkTray" hidden></div>
 <div id="warTabs" hidden></div>
 
+<canvas id="title" hidden></canvas>
 <div id="menu" class="screen">
-  <canvas id="title"></canvas>
-  <p class="tag">HOLD THE LINE. DIG DEEP. DON'T DROWN.</p>
-  <button id="startBtn" class="primary">Dig In</button>
-  <button id="warBtn" class="primary">Trench War</button>
-  <button id="dailyBtn">Daily Challenge</button>
-  <div class="small" id="dailyStat"></div>
-  <button id="campBtn">Boot Camp</button>
-  <button id="helpBtn">Field Manual</button>
-  <button id="soundBtn">Sound: On</button>
-  <div class="small" id="rankStat"></div>
-  <div class="small" id="bestStat"></div>
-  <div class="small" style="opacity:.4" id="buildStat"></div>
+  <div class="logo">
+    <div class="flare"></div><div class="beam"></div><div class="beam b2"></div>
+    <div class="crest"><i></i><span>TUNNELLING COMPANY</span><i></i></div>
+    <svg id="logo" viewBox="0 0 356 78" role="img" aria-label="SAPPER">
+      <defs>
+        <filter id="worn" x="-2%" y="-5%" width="104%" height="110%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.38" numOctaves="3" seed="11" result="n"/>
+          <feColorMatrix in="n" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -3.2 2.75" result="m"/>
+          <feComposite in="SourceGraphic" in2="m" operator="in"/>
+        </filter>
+        <linearGradient id="paint" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#fbf0cf"/><stop offset=".55" stop-color="#e6d3a0"/><stop offset="1" stop-color="#b9975a"/>
+        </linearGradient>
+        <g id="glyphs">
+          <path d="M8 0H50V14H14V42H8L0 34V8ZM18 28H42L50 36V52H36V42H18ZM0 56H50V62L42 70H0Z"/>
+          <path transform="translate(60)" d="M0 70V8L8 0H23V14H14V70ZM50 70V8L42 0H27V14H36V70ZM18 36H32V48H18Z"/>
+          <path transform="translate(120)" d="M0 0H14V70H0ZM18 0H42L50 8V32L42 40H18V26H36V14H18Z"/>
+          <path transform="translate(180)" d="M0 0H14V70H0ZM18 0H42L50 8V32L42 40H18V26H36V14H18Z"/>
+          <path transform="translate(240)" d="M0 0H14V70H0ZM18 0H50V14H18ZM18 28H42V42H18ZM18 56H50V70H18Z"/>
+          <path transform="translate(300)" d="M0 0H14V70H0ZM18 0H42L50 8V32L42 40H18V26H36V14H18ZM22 44H36L50 70H36Z"/>
+        </g>
+      </defs>
+      <use href="#glyphs" x="3" y="7" fill="#000" opacity=".85"/>
+      <use href="#glyphs" x="3" y="3" fill="url(#paint)" filter="url(#worn)"/>
+    </svg>
+    <p class="tag">HOLD THE LINE · DIG DEEP · DON'T DROWN</p>
+  </div>
+  <button id="startBtn" class="primary big"><span class="bi" data-ic="shovel"></span><span class="bl"><b>Dig In</b><small>Hold out. Silence the guns.</small></span></button>
+  <div class="menu-row">
+    <button id="warBtn" class="tile war"><span class="bi" data-ic="barrage"></span><b>Trench War</b><small>2–4 PLAYERS</small></button>
+    <button id="dailyBtn" class="tile daily"><span class="bi" data-ic="daily"></span><b>Daily</b><small id="dailyStat"></small></button>
+  </div>
+  <div class="menu-row three">
+    <button id="campBtn" class="chip">Boot Camp</button>
+    <button id="helpBtn" class="chip">Manual</button>
+    <button id="soundBtn" class="chip">Sound On</button>
+  </div>
+  <div class="record">
+    <div id="rankBadge"></div>
+    <div class="rec-main">
+      <div id="rankStat"></div>
+      <div class="xpbar"><i id="xpFill"></i></div>
+      <div id="bestStat"></div>
+    </div>
+  </div>
+  <div id="buildStat"></div>
 </div>
 
 <div id="help" class="screen" hidden>
-  <div class="card">
+  <div class="card paper manual">
     <h2>FIELD MANUAL</h2>
+    <div class="stampmark">SAPPERS' EDITION</div>
+    <h3>Controls</h3>
     <p><em>Two fingers</em> scroll and pinch to zoom.</p>
-    <p><em>One finger marks earth to dig</em> (yellow hatching). Miners walk out of the <em>Miners' Hut</em> and dig it — they can only reach earth that touches open space. Drag over marked earth to unmark it. Rock is slow. Gold ore pays ◆. Build more huts (ROOM) for more miners.</p>
-    <p>Wide caverns cave in. Undercut a rock and it drops in one piece.</p>
+    <p><em>One finger marks earth to dig</em> (yellow hatching). Drag over marked earth to unmark it.</p>
+    <p>Drag items up out of the tray to place them.</p>
+    <h3>Digging</h3>
+    <p>Miners walk out of the <em>Miners' Hut</em> and dig what you mark — they can only reach earth that touches open space. Rock is slow. Build more huts (ROOM) for more miners.</p>
+    <p>Wide caverns cave in. Undercut a rock and it drops in one piece. Unbraced tunnel ceilings <em>crumble</em>: drop a <em>PROP</em> into a tunnel and it fits itself wall to wall.</p>
+    <p><em>Sand</em> pours. <em>Water</em> floods. <em>CONCRETE</em> soaks up shellfire — tap it, then draw with one finger.</p>
+    <p>Tap your <em>DRILL</em> to bore 20 cells straight down for ◆10, mining any ore it passes. The deep half of the map is rich in gold.</p>
+    <p>Gold ore is worth ◆5 near the top, up to ◆15 deep down, with rare ◆40 nuggets.</p>
+    <h3>Generators</h3>
     <p><em>GENERATORs</em> earn ◆. Keep them 30+ cells apart or they share output. Shallow ones pay most but sit under the shells.</p>
     <p><em>THE GLOW</em>: gas shells and buried munitions from the last war leaked deep into the earth. The deeper a generator sits, the more the Glow saps it.</p>
     <p>Tap a <em>GENERATOR</em> to overcharge it: double output for 20s, but sparks start fires that burn props.</p>
-    <p>Gold ore is worth ◆5 near the top, up to ◆15 deep down, with rare ◆40 nuggets.</p>
-    <p><em>UPGRADE</em> (in the tray) buys upgrades: shovels, drill bits, dynamos, plating and more.</p>
-    <p>Tap your <em>DRILL</em> to bore 20 cells straight down for ◆10, mining any ore it passes. The deep half of the map is rich in gold.</p>
-    <p>Unbraced tunnel ceilings <em>crumble</em>. Drop a <em>PROP</em> into a tunnel — it fits itself wall to wall.</p>
-    <p><em>Sand</em> pours. <em>Water</em> floods. <em>CONCRETE</em> soaks up shellfire — tap it, then draw with one finger.</p>
-    <p>Generators, pumps and rooms come from the <em>ROOM</em> menu. Place one in open space or straight into the earth — it snaps into line with its neighbours. Your miners dig out the site, build it, then board up the gap above it so tunnels stay neat. Rooms and pumps hold up the ceiling like props. Marked <em>concrete</em> can be dug out too.</p>
+    <p>Lose every <em>GENERATOR</em> and the line falls.</p>
+    <h3>Building</h3>
+    <p>Generators, pumps and rooms come from the <em>ROOM</em> menu. Place one in open space or straight into the earth — it snaps into line with its neighbours. Your miners dig out the site, build it, then board up the gap above it. Rooms and pumps hold up the ceiling like props.</p>
     <p><em>PUMP</em> drains floods. <em>MG NEST</em> cuts down raiders.</p>
-    <p><em>ROOMS</em>: a <em>Field Hospital</em> sends a medic to carry wounded miners back for treatment (they bleed out after 45s otherwise) and slowly patches up nearby generators, a <em>Mine Head</em> makes nearby ore pay 50% more, and a <em>Magazine</em> pays ◆40 every wave — but blows up if it's hit. A <em>Listening Post</em> hears enemy tunnellers.</p>
+    <p>A <em>Field Hospital</em> sends a medic to carry wounded miners back (they bleed out after 45s otherwise) and slowly patches up nearby generators. A <em>Mine Head</em> makes nearby ore pay 50% more. A <em>Magazine</em> pays ◆40 every wave — but blows up if it's hit. A <em>Listening Post</em> hears enemy tunnellers.</p>
+    <p><em>UPGRADE</em> (in the tray) buys shovels, drill bits, dynamos, plating and more.</p>
+    <h3>The enemy</h3>
     <p><em>ENEMY TUNNELLERS</em> dig toward your generators to plant mines. Their tunnels are hidden — a listening post reveals them. Dig into one to stop it.</p>
-    <p><em>DAILY CHALLENGE</em>: everyone gets the same map and attack order each day. Compare scores with friends.</p>
-    <p>Drag items up out of the tray to place them. <em>Pinch</em> to zoom.</p>
     <p><em>ENEMY BATTERIES</em>: four gun pits sit at the edges of the map, two a side (⚑ under the map — tap it to look). Dig a gallery out to one and break through its wall: your miners lay a charge and it goes up. Each one silenced buys a ceasefire and thins the shelling for good. <em>Silence all four and you win.</em></p>
-    <p><em>BURIED FINDS</em>: supply crates pay ◆. Duds are safe to dig out for ◆30, but a shell landing near one sets it off. <em>RELICS</em> glow in the dark — dig one up and choose a boon. There's one in every band of depth, so the best are a long way down.</p>
+    <h3>Finds &amp; rank</h3>
+    <p>Supply crates pay ◆. Duds are safe to dig out for ◆30, but a shell landing near one sets it off. <em>RELICS</em> glow in the dark — dig one up and choose a boon. There's one in every band of depth.</p>
     <p>Every game adds its score to your <em>RANK</em>. Each promotion adds ◆10 to your starting gold.</p>
-    <p>Lose every <em>GENERATOR</em> and the line falls. Survive as long as you can.</p>
+    <p><em>DAILY CHALLENGE</em>: everyone gets the same map and attack order each day. Compare scores with friends.</p>
   </div>
   <button id="helpBack" class="primary">Understood</button>
 </div>
 
 <div id="warScr" class="screen" hidden>
-  <div class="card">
+  <div class="card panel">
     <h2>TRENCH WAR</h2>
-    <p>2–4 players, each on their own phone, same map. Survive the guns — and spend gold shelling each other. <em>Last generator standing wins.</em></p>
-    <p>Swipe left and right to visit your rivals' bunkers and attack them there.</p>
-    <p><input id="warName" maxlength="10" placeholder="YOUR NAME" autocomplete="off"></p>
-    <div id="warStatus" class="small"></div>
+    <p>2–4 phones, same map. Spend gold shelling each other. <em>Last generator standing wins.</em></p>
+    <label class="field"><span>YOUR NAME</span><input id="warName" maxlength="10" placeholder="SAPPER" autocomplete="off"></label>
+    <div id="warStatus" role="status"></div>
     <div id="warPlayers"></div>
   </div>
+  <button id="warStart" class="primary go" hidden>Start the war</button>
   <button id="warHost" class="primary">Host a game</button>
-  <div class="joinrow"><input id="warCode" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters"><button id="warJoin">Join</button></div>
-  <button id="warStart" class="primary" hidden>Start the war</button>
-  <button id="warBack">Back</button>
+  <div class="joinrow"><input id="warCode" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" aria-label="Game code"><button id="warJoin">Join</button></div>
+  <button id="warBack" class="quiet">Back</button>
 </div>
 
-<div id="roomsScr" class="screen" hidden>
-  <div class="card"><h2>BUILD A ROOM <span class="gold" id="roomGold"></span></h2><div id="roomList"></div>
-  <p class="small" style="margin-top:8px">Pick one, then tap open space in your tunnels to place it.</p></div>
-  <button id="roomClose">Cancel</button>
+<div id="roomsScr" class="screen sheet" hidden>
+  <div class="card panel"><h2>BUILD A ROOM <span class="goldtag" id="roomGold"></span></h2><div id="roomList" class="rows"></div>
+  <p class="hint">Pick one, then tap in your tunnels to place it.</p></div>
+  <button id="roomClose" class="quiet">Cancel</button>
 </div>
 
-<div id="upg" class="screen" hidden>
-  <div class="card"><h2>UPGRADES <span class="gold" id="upgGold"></span></h2><div id="upgList"></div></div>
+<div id="upg" class="screen sheet" hidden>
+  <div class="card panel"><h2>UPGRADES <span class="goldtag" id="upgGold"></span></h2><div id="upgList" class="rows"></div></div>
   <button id="upgClose" class="primary">Back to the Line</button>
 </div>
 
 <div id="perkScr" class="screen" hidden>
-  <div class="card"><h2>RELIC UNEARTHED</h2><p class="small">Something from the last war. Choose one boon — it lasts the rest of this game.</p><div id="perkList"></div></div>
+  <div class="rays"></div>
+  <h2 class="relic-h">RELIC UNEARTHED</h2>
+  <p class="relic-sub">Something from the last war. Choose one boon — it lasts this game.</p>
+  <div id="perkList"></div>
 </div>
 
 <div id="debugScr" class="screen" hidden>
-  <div class="card"><h2>DEBUG</h2><div id="debugList" class="dbg"></div></div>
+  <div class="card panel"><h2>DEBUG</h2><div id="debugList" class="dbg"></div></div>
   <button id="debugClose" class="primary">Back</button>
 </div>
 
 <div id="pause" class="screen" hidden>
-  <h1>PAUSED</h1>
-  <button id="resumeBtn" class="primary">Resume</button>
-  <button id="debugBtn">Debug</button>
-  <button id="restartBtn">Restart</button>
-  <button id="quitBtn">Main Menu</button>
+  <div class="panel pausebox">
+    <h1>PAUSED</h1>
+    <div id="pauseInfo"></div>
+    <button id="resumeBtn" class="primary">Resume</button>
+    <div class="menu-row">
+      <button id="restartBtn">Restart</button>
+      <button id="pauseHelpBtn">Manual</button>
+    </div>
+    <div class="menu-row">
+      <button id="pauseSoundBtn">Sound On</button>
+      <button id="quitBtn">Main Menu</button>
+    </div>
+    <button id="debugBtn" class="quiet">Debug</button>
+  </div>
 </div>
 
 <div id="over" class="screen" hidden>
-  <h1 id="overTitle">THE LINE HAS FALLEN</h1>
-  <div class="card" style="text-align:center" id="overStats"></div>
-  <img id="sharePreview" alt="">
-  <button id="shareBtn" class="primary">Share My Score</button>
-  <button id="spectBtn" class="primary" hidden>Watch the others</button>
-  <button id="againBtn">Dig In Again</button>
-  <button id="overMenuBtn">Main Menu</button>
+  <div class="scroll">
+    <h1 id="overTitle">THE LINE HAS FALLEN</h1>
+    <div class="card panel" id="overStats"></div>
+    <img id="sharePreview" alt="">
+    <button id="shareBtn" class="primary">Share My Score</button>
+    <button id="spectBtn" class="primary" hidden>Watch the others</button>
+    <div class="menu-row">
+      <button id="againBtn">Dig In Again</button>
+      <button id="overMenuBtn">Main Menu</button>
+    </div>
+  </div>
 </div>
 
 <script src="js/core.js"></script>

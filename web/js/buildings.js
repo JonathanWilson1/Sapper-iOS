@@ -378,20 +378,20 @@ function buyUpgrade(id) {
       gn.max += 40;
       gn.hp = gn.max;
     }
-  renderUpgrades();
+  renderUpgrades(id);
 }
-function renderUpgrades() {
-  $('upgGold').textContent = '◆ ' + gold;
+function renderUpgrades(bought) {
+  $('upgGold').textContent = '◆ ' + Math.floor(gold);
   $('upgList').innerHTML = UPGRADES.filter(u => !u.war || game.war)
     .map(u => {
       const lv = up[u.id],
-        cost = u.costs[lv];
+        cost = u.costs[lv],
+        max = cost === undefined;
       return (
-        `<div class="uprow"><div><b>${u.name}</b><small>${u.desc}</small><div class="pips">${'■'.repeat(lv)}${'□'.repeat(u.costs.length - lv)}</div></div>` +
-        (cost === undefined
-          ? '<button disabled>MAX</button>'
-          : `<button data-up="${u.id}" ${gold < cost ? 'style="opacity:.5"' : ''}>◆${cost}</button>`) +
-        '</div>'
+        `<button class="rowcard${max ? ' max' : gold < cost ? ' poor' : ''}${bought === u.id ? ' bought' : ''}" data-up="${u.id}"${max ? ' disabled' : ''}>` +
+        `<span class="rc-ic">${upIcon(u.id)}</span>` +
+        `<span class="rc-main"><b>${u.name}</b><small>${u.desc}</small><span class="pips">${'<i class="on"></i>'.repeat(lv)}${'<i></i>'.repeat(u.costs.length - lv)}</span></span>` +
+        `<span class="price">${max ? 'MAX' : '◆' + cost}</span></button>`
       );
     })
     .join('');
@@ -407,13 +407,13 @@ function openUpgrades() {
 const BAY_W = GEN_W + 4,
   BAY_H = GEN_H + 5; // every building sits in the same timber bay
 const ROOMDEFS = [
-  { id: 'gen', name: 'GENERATOR', desc: 'Earns ◆. Keep them 30+ cells apart; shallow pays most', cost: 100 },
+  { id: 'gen', name: 'GENERATOR', desc: 'Earns ◆. Keep 30+ cells apart; shallow pays most', cost: 100 },
   { id: 'pump', name: 'PUMP', desc: 'Drains floodwater nearby', cost: 40 },
   { id: 'miners', name: "MINERS' HUT", desc: '6 more miners to dig what you mark', cost: 100 },
   {
     id: 'hospital',
     name: 'FIELD HOSPITAL',
-    desc: 'A medic carries wounded miners in and treats them. Also patches up nearby generators',
+    desc: 'A medic rescues wounded miners. Patches up nearby generators',
     cost: 80,
   },
   { id: 'mine', name: 'MINE HEAD', desc: 'Ore dug within 30 cells pays 50% more', cost: 90 },
@@ -428,10 +428,11 @@ let roomPending = null;
 function openRooms() {
   if (state !== 'play') return;
   state = 'paused';
-  $('roomGold').textContent = '◆ ' + gold;
+  $('roomGold').textContent = '◆ ' + Math.floor(gold);
   $('roomList').innerHTML = ROOMDEFS.map(
     r =>
-      `<div class="uprow"><div><b>${r.name}</b><small>${r.desc}</small></div><button data-room="${r.id}" ${gold < ITEM[r.id].cost ? 'style="opacity:.5"' : ''}>◆${ITEM[r.id].cost}</button></div>`
+      `<button class="rowcard${gold < ITEM[r.id].cost ? ' poor' : ''}" data-room="${r.id}"><span class="rc-ic">${icon(r.id)}</span>` +
+      `<span class="rc-main"><b>${r.name}</b><small>${r.desc}</small></span><span class="price">◆${ITEM[r.id].cost}</span></button>`
   ).join('');
   show('roomsScr', true);
 }

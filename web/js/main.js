@@ -1,9 +1,9 @@
 // SAPPER — main.js
-// Title art, the main loop, the test hook and start-up.
+// The main loop, the test hook and start-up.
 // Loaded as a plain <script> in the order listed in index.html; all files share one global scope.
 'use strict';
 
-// ---------- title art: pixel text, rusted
+// ---------- pixel title: kept off-screen for the share card and GIF (the menu logo is the SVG in index.html)
 (function drawTitle() {
   const t = $('title'),
     sc = document.createElement('canvas');

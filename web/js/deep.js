@@ -36,9 +36,13 @@ function offerPerk() {
   const pick = [];
   while (pick.length < 3 && pool.length) pick.push(pool.splice((drand() * pool.length) | 0, 1)[0]);
   $('perkList').innerHTML = pick
-    .map(p => `<button class="perk" data-perk="${p.id}"><b>${p.name}</b><small>${p.desc}</small></button>`)
+    .map(
+      (p, k) =>
+        `<button class="perk" data-perk="${p.id}" style="--k:${k}"><span class="pk-n">${['I', 'II', 'III'][k]}</span><span class="pk-ic">${icon(p.id)}</span><b>${p.name}</b><small>${p.desc}</small><span class="pk-take">TAKE</span></button>`
+    )
     .join('');
   state = 'paused';
+  offerPerk.at = performance.now();
   show('perkScr', true);
   sfx.coin();
   haptic('medium');
@@ -281,12 +285,6 @@ function updateDeep() {
       banner(`DEPTH ${nextM}`, (names[game.depthMark] ? names[game.depthMark] + ' — ' : '') + `+◆${pay}`);
       sfx.coin();
     }
-    const o = $('objStat');
-    if (o) {
-      const left = batteries.filter(b => !b.done).length,
-        txt = (batteries.length ? `⚑ ${batteries.length - left}/${batteries.length}` : '') + (game.relics ? `  ★${game.relics}` : '');
-      if (o.textContent !== txt) o.textContent = txt;
-    }
   }
 }
 // lit sprites for the things in this file (called from drawEntities)
@@ -351,15 +349,44 @@ function rankLine() {
     nx = RANKS[k + 1];
   return `${RANKS[k][0]}` + (nx ? ` · ${xp.toLocaleString()} / ${nx[1].toLocaleString()}` : ` · ${xp.toLocaleString()}`);
 }
+// how far through the current rank, 0..1
+function rankFrac(xp) {
+  const k = rankOf(xp),
+    nx = RANKS[k + 1];
+  return nx ? (xp - RANKS[k][1]) / (nx[1] - RANKS[k][1]) : 1;
+}
+// sleeve insignia: chevrons for the ranks, then a crown, then officers' pips
+function rankBadge(k) {
+  const chev = Math.min(3, k),
+    crown = k === 4 || k === 5,
+    pips = k >= 6 ? k - 5 : 0;
+  let s = '';
+  for (let c = 0; c < chev && !pips; c++) s += `<path d="M6 ${15 + c * 6 + (crown ? 4 : 0)}l10 6 10-6" fill="none" stroke="#e0b958" stroke-width="3.200"/>`;
+  if (crown) s += `<path d="M9 12V5l3.500 3L16 3.500 19.500 8 23 5v7z" fill="#e0b958"/>`;
+  for (let c = 0; c < pips; c++) {
+    const x = pips === 1 ? 16 : pips === 2 ? 10 + c * 12 : pips === 3 ? 7 + c * 9 : 5.5 + c * 7,
+      r = pips > 2 ? 3.4 : 4.6;
+    s += `<path d="M${x} ${16 - r}l${r * 0.3} ${r * 0.7} ${r * 0.7} ${r * 0.3}-${r * 0.7} ${r * 0.3}-${r * 0.3} ${r * 0.7}-${r * 0.3}-${r * 0.7}-${r * 0.7}-${r * 0.3} ${r * 0.7}-${r * 0.3}z" fill="#e0b958"/>`;
+  }
+  if (!s) s = '<path d="M9 16h14" stroke="#8d7a48" stroke-width="3"/>';
+  return `<svg class="badge" viewBox="0 0 32 32" aria-hidden="true">${s}</svg>`;
+}
 function awardXP(sc) {
   const before = getXP(),
     after = before + sc;
   localStorage.setItem('sapper.xp', after);
   if (game.won) localStorage.setItem('sapper.wins', +(localStorage.getItem('sapper.wins') || 0) + 1);
   const a = rankOf(before),
-    b = rankOf(after);
+    b = rankOf(after),
+    nx = RANKS[b + 1];
+  // the bar starts where you were (or empty after a promotion) and fills to where you are now
   return (
-    (b > a ? `<p><em>PROMOTED TO ${RANKS[b][0]}</em> · +◆${Math.min(80, b * 10)} at the start of every game</p>` : '') +
-    `<p class="small">${rankLine()}</p>`
+    `<div class="rankrow${b > a ? ' promo' : ''}">${rankBadge(b)}<div class="rec-main">` +
+    (b > a ? `<div class="promoted">PROMOTED</div>` : '') +
+    `<div class="rk-name">${RANKS[b][0]}<span>+${sc.toLocaleString()} XP</span></div>` +
+    `<div class="xpbar"><i id="overXp" style="transform:scaleX(${b > a ? 0 : rankFrac(before)})" data-to="${rankFrac(after)}"></i></div>` +
+    `<div class="rk-sub">${nx ? `${after.toLocaleString()} / ${nx[1].toLocaleString()}` : `${after.toLocaleString()} · TOP RANK`}` +
+    (b > a ? ` · NOW +◆${Math.min(80, b * 10)} START GOLD` : nx ? ` TO ${nx[0]}` : '') +
+    `</div></div></div>`
   );
 }

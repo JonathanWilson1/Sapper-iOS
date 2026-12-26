@@ -60,6 +60,10 @@ function startTutorialStep() {
   tut.t0 = game.t;
   if (st.start) st.start();
   $('tutStep').textContent = `BOOT CAMP ${tut.i + 1}/${TUT.length}`;
+  $('tut').style.setProperty('--p', (tut.i + 1) / TUT.length);
+  $('tut').classList.remove('step');
+  void $('tut').offsetWidth;
+  $('tut').classList.add('step');
   $('tutText').innerHTML = st.text;
 }
 function updateTutorial() {
@@ -94,17 +98,28 @@ function endTutorial(done) {
 function schedule(delay, fn) {
   timers.push({ at: game.t + delay, fn });
 }
+// Banners come in three coats of paint: red for danger, brass for good news, plain stencil for orders.
+const BANNER_BAD =
+  /INBOUND|HEAVY GUNS|RAID|METEOR|BUSTER|TUNNELLER|MINE PLANTED|LAST GENERATOR|SENT |TREMOR|STORM|SOMETHING IN THE SKY|WINS THE WAR|BREACH/;
+const BANNER_GOOD = /^DEPTH |SILENCED|SILENT|RELIC|COMPLETE|DELIVERED|YOU WIN/;
 function banner(title, sub) {
   const b = document.getElementById('banner');
-  b.textContent = title;
+  const kind = BANNER_BAD.test(title) ? 'bad' : BANNER_GOOD.test(title) || PERKS.some(p => p.name === title) ? 'good' : 'plain';
+  b.textContent = '';
+  const tt = document.createElement('b');
+  tt.textContent = title;
+  b.append(tt);
   if (sub) {
     const sm = document.createElement('small');
     sm.textContent = sub;
     b.append(sm);
   }
-  b.style.opacity = 1;
+  b.style.opacity = '';
+  b.className = '';
+  void b.offsetWidth; // restart the drop-in
+  b.className = kind + ' show';
   clearTimeout(banner.t);
-  banner.t = setTimeout(() => (b.style.opacity = 0), 2800);
+  banner.t = setTimeout(() => b.classList.remove('show'), 3000);
 }
 // shells only land over the player's works: columns weighted by structures and dug-out space beneath them
 let colW = null,

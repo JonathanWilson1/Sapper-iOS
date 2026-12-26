@@ -105,6 +105,10 @@ Set `localStorage.sapper.tut='1'` first so the tutorial doesn't block attacks. S
 - Score now also counts relics ×200, batteries ×500, depth ×3.
 - **Trench War rework** (`multiplayer.js`): auto-reconnect as the same player, heartbeat with NO SIGNAL / out after 60 s, attacks acknowledged and re-sent (and queued while the target is paused), row-delta snapshots at 6/s for a watched bunker, interpolated rival view, lobby errors that recover. All phones need the same build.
 
+## UI redesign (branch `ui-redo`, 26 Dec 2026 — not on main or published yet)
+- He said the WebGL build "looks the same", so the whole interface was redrawn: stencil logo, enamel-sign buttons, brass gold plate and rank plate, icon cards for the tray, rooms, upgrades and attacks, three-card relic chooser, telegram toasts, red/brass banners, stamped game-over with a rolling score and XP bar. See ARCHITECTURE "The interface".
+- After any change to the look, run `node tests/ui-shots.js a 390 844` (and `s 375 667`, and `w 390 844 webkit`) and read the PNGs in `/tmp/sapper-out/ui-redo/`. It walks every screen and state, faking the Trench War ones.
+
 ## Feedback history (keep honouring it)
 - Digging was too fiddly: marking plus miners replaced finger digging. Miners were too squat, then too few (raised 3 → 6).
 - The tray drag was janky, so the tray became fixed-width with drag-out items, and concrete became a toggle.
