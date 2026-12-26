@@ -6,20 +6,33 @@
 
 // ---------- boons: dig up a relic, choose one of three
 let perks = {};
+// Boons come in three families. Two from the same family complete its SET, a bonus on top: that is what makes a build.
 const PERKS = [
-  { id: 'crew', name: 'VETERAN CREW', desc: 'Miners dig 30% faster' },
-  { id: 'shift', name: 'SECOND SHIFT', desc: "Every Miners' Hut holds 3 more miners" },
-  { id: 'rich', name: 'RICH SEAMS', desc: 'All ore pays 40% more' },
-  { id: 'lucky', name: 'LUCKY STRIKE', desc: 'Four times the chance of a ◆40 nugget' },
-  { id: 'deep', name: 'SEALED DYNAMOS', desc: 'The Glow saps generators half as much' },
-  { id: 'plate', name: 'BOILER PLATE', desc: 'Generators +50 strength, fully repaired' },
-  { id: 'shelter', name: 'DEEP SHELTERS', desc: 'Generators take 30% less damage' },
-  { id: 'cool', name: 'COLD RUNNING', desc: 'Overcharging no longer sparks fires or wears the generator' },
-  { id: 'timber', name: 'TIMBER YARD', desc: 'Props are free' },
-  { id: 'salvage', name: 'SALVAGE PARTY', desc: '+◆25 after every wave' },
-  { id: 'flak', name: 'COUNTER-BATTERY', desc: 'The steady shelling between waves comes a third less often' },
-  { id: 'rations', name: 'IRON RATIONS', desc: 'Wounded miners hold on three times as long' },
+  { id: 'crew', fam: 'dig', name: 'VETERAN CREW', desc: 'Miners dig 30% faster' },
+  { id: 'shift', fam: 'dig', name: 'SECOND SHIFT', desc: "Every Miners' Hut holds 3 more miners" },
+  { id: 'timber', fam: 'dig', name: 'TIMBER YARD', desc: 'Props are free' },
+  { id: 'sappers', fam: 'dig', name: 'STORM SAPPERS', desc: 'Battery charges blow in half the time; enemy counter-mines take twice as long' },
+  { id: 'rich', fam: 'ore', name: 'RICH SEAMS', desc: 'All ore pays 40% more' },
+  { id: 'lucky', fam: 'ore', name: 'LUCKY STRIKE', desc: 'Four times the chance of a ◆40 nugget' },
+  { id: 'salvage', fam: 'ore', name: 'SALVAGE PARTY', desc: '+◆25 after every wave' },
+  { id: 'lode', fam: 'ore', name: 'MOTHER LODE', desc: 'Ore in the Glow pays double' },
+  { id: 'quarter', fam: 'ore', name: 'QUARTERMASTER', desc: 'Supply crates pay triple' },
+  { id: 'gasworks', fam: 'ore', name: 'GAS WORKS', desc: 'Pumps bottle the gas they vent and sell it for ◆' },
+  { id: 'deep', fam: 'iron', name: 'SEALED DYNAMOS', desc: 'The Glow saps generators half as much' },
+  { id: 'plate', fam: 'iron', name: 'BOILER PLATE', desc: 'Generators +50 strength, fully repaired' },
+  { id: 'shelter', fam: 'iron', name: 'DEEP SHELTERS', desc: 'Generators take 30% less damage' },
+  { id: 'cool', fam: 'iron', name: 'COLD RUNNING', desc: 'Overcharging no longer sparks fires or wears the generator' },
+  { id: 'flak', fam: 'iron', name: 'COUNTER-BATTERY', desc: 'The steady shelling between waves comes a third less often' },
+  { id: 'rations', fam: 'iron', name: 'IRON RATIONS', desc: 'Wounded miners hold on three times as long' },
+  { id: 'masks', fam: 'iron', name: 'GAS DRILL', desc: 'Every miner carries a mask: gas cannot hurt them' },
 ];
+const SETS = {
+  dig: { tag: 'DIG', name: 'TUNNEL RATS', desc: 'Miners move 40% faster' },
+  ore: { tag: 'ORE', name: 'PAY DIRT', desc: 'Every ore +◆3, depth pay doubled' },
+  iron: { tag: 'IRON', name: 'FORTRESS', desc: 'Generators repair themselves' },
+};
+const famCount = f => PERKS.reduce((n, p) => n + (p.fam === f && perks[p.id] ? 1 : 0), 0);
+const setBonus = f => famCount(f) >= 2;
 const crewSize = () => DIGGERS_PER_HUT + (perks.shift ? 3 : 0);
 let perkQueue = 0;
 function offerPerk() {
@@ -36,7 +49,12 @@ function offerPerk() {
   const pick = [];
   while (pick.length < 3 && pool.length) pick.push(pool.splice((drand() * pool.length) | 0, 1)[0]);
   $('perkList').innerHTML = pick
-    .map(p => `<button class="perk" data-perk="${p.id}"><b>${p.name}</b><small>${p.desc}</small></button>`)
+    .map(p => {
+      const st = SETS[p.fam],
+        n = famCount(p.fam);
+      const line = n >= 2 ? `${st.tag} · ${st.name} active` : n === 1 ? `${st.tag} 2/2 → completes ${st.name}: ${st.desc}` : `${st.tag} 1/2 → ${st.name}`;
+      return `<button class="perk" data-perk="${p.id}" data-fam="${p.fam}"><b>${p.name}</b><small>${p.desc}</small><small class="fam">${line}</small></button>`;
+    })
     .join('');
   state = 'paused';
   show('perkScr', true);
@@ -60,7 +78,12 @@ function takePerk(id) {
   show('perkScr', false);
   state = 'play';
   last = performance.now();
-  banner(p.name, p.desc.toUpperCase());
+  if (famCount(p.fam) === 2) {
+    const st = SETS[p.fam];
+    banner(`SET COMPLETE — ${st.name}`, st.desc.toUpperCase());
+    game.sets = (game.sets || 0) + 1;
+    haptic('heavy');
+  } else banner(p.name, p.desc.toUpperCase());
   sfx.thunk();
   if (perkQueue > 0) {
     perkQueue--;
@@ -72,14 +95,18 @@ function takePerk(id) {
 let relics = [],
   duds = [],
   batteries = [],
-  blasts = [];
+  blasts = [],
+  workings = [];
 function clearFinds() {
+  workings = [];
   relics = [];
   duds = [];
   batteries = [];
   blasts = [];
   perks = {};
   perkQueue = 0;
+  gasBurnt = 0;
+  Object.assign(game, { hutFree: 0, noHut: 0, blunt: -1, gasWarn: -99, vented: 0, tierSeen: 0, sets: 0, cmBlown: 0 });
 }
 function placeFinds(withBatteries) {
   clearFinds();
@@ -125,6 +152,44 @@ function placeFinds(withBatteries) {
       relics.push({ x, y });
     });
   }
+  // old workings: galleries from the last war, down in the Old Front. Timbered, stacked with crates, and full of the gas
+  // that killed the men who dug them. Break in with a pump or masks ready.
+  for (let k = 0, made = 0; k < 40 && made < 3; k++) {
+    const len = 26 + ((r() * 16) | 0),
+      x0 = 14 + ((r() * (W - 28 - len)) | 0),
+      y0 = SKY + 216 + ((r() * 84) | 0);
+    let ok = true;
+    for (let y = y0 - 2; y < y0 + 7 && ok; y++)
+      for (let x = x0 - 2; x < x0 + len + 2; x++) {
+        const t = g[y * W + x];
+        if (t === RELIC || t === CRATE || t === DUD || t === BED || t === E) {
+          ok = false;
+          break;
+        }
+      }
+    if (!ok) continue;
+    made++;
+    for (let y = y0; y < y0 + 5; y++)
+      for (let x = x0; x < x0 + len; x++) {
+        const i = y * W + x;
+        g[i] = GAS;
+        hp[i] = 0;
+        bgc[i] = 1;
+        if (y === y0 || (x - x0) % 9 === 0 || x === x0 + len - 1) prop[i] = 1;
+      }
+    for (let x = x0 - 1; x <= x0 + len; x++)
+      for (const y of [y0 - 1, y0 + 5]) {
+        const i = y * W + x;
+        if (g[i] === WATER || g[i] === SAND || g[i] === GAS) g[i] = SOIL; // a sound roof and floor
+      }
+    for (let c = 0; c < 3; c++) fillRect(x0 + 3 + ((r() * (len - 8)) | 0), y0 + 3, 3, 2, CRATE);
+    const dx = x0 + 2 + ((r() * (len - 5)) | 0);
+    if (g[(y0 + 2) * W + dx] === GAS && g[(y0 + 4) * W + dx + 1] === GAS) {
+      fillRect(dx, y0 + 2, 2, 3, DUD);
+      duds.push({ x: dx, y: y0 + 2 });
+    }
+    workings.push({ x: x0, y: y0, w: len, h: 5 });
+  }
   // enemy batteries: a gun pit dug into each edge of the map, two a side
   if (!withBatteries) return;
   const BW = 9,
@@ -143,20 +208,20 @@ function placeFinds(withBatteries) {
             g[i] = E;
             bgc[i] = 1;
             if (y === fy - BH + 1 || x === x0 || x === x0 + BW - 1) prop[i] = 1;
-          } else if (g[i] === WATER || g[i] === SAND || g[i] === E) {
+          } else if (g[i] === WATER || g[i] === SAND || g[i] === E || g[i] === GAS) {
             g[i] = SOIL;
             bgc[i] = 1;
           }
           hp[i] = 0;
         }
       fillRect(x0, fy + 1, BW, 1, CONC);
-      batteries.push({ side, x: x0, y: fy, w: BW, h: BH, done: false, fuse: 0, fire: 0 });
+      batteries.push({ side, x: x0, y: fy, w: BW, h: BH, done: false, fuse: 0, fire: 0, deep: n, alert: 0, cm: 0, cool: 0 });
     }
 }
 // a miner has dug one cell of a find
 function findDug(t, x, y) {
   if (t === CRATE) {
-    const v = 9 + Math.round(Math.min(1, Math.max(0, y - SKY) / 300) * 11);
+    const v = (9 + Math.round(Math.min(1, Math.max(0, y - SKY) / 300) * 11)) * (perks.quarter ? 3 : 1);
     gold += v;
     game.loot = (game.loot || 0) + v;
     popup(x, y, '+' + v);
@@ -200,6 +265,7 @@ function dudHit(x, y) {
 }
 
 // ---------- enemy batteries
+const BAT_HEAR = 34; // cells: inside this the gun crew hear your picks
 function nearestBattery() {
   const cx = cam.x + cv.width / scale / 2,
     cy = cam.y + viewRows() / 2;
@@ -263,11 +329,56 @@ function updateDeep() {
       const wx = b.side < 0 ? b.x + b.w : b.x - 1;
       let open = false;
       for (let y = b.y - b.h + 1; y <= b.y; y++) if (!SOLID[g[y * W + wx]]) open = true;
+      let near = null,
+        nd = 1e9;
+      for (const d of diggers) {
+        if (d.down) continue;
+        const dd = Math.hypot(d.x - (b.x + b.w / 2), d.y - (b.y - 2));
+        if (dd < nd) {
+          nd = dd;
+          near = d;
+        }
+      }
+      if (b.cool > 0) b.cool--;
       if (open && diggers.some(d => !d.down && Math.abs(d.x - wx) < 16 && Math.abs(d.y - b.y) < 12)) {
-        b.fuse = 16; // × 15 ticks = 4 s
-        banner('BREACH!', 'CHARGE LAID — STAND CLEAR');
+        b.fuse = perks.sappers ? 8 : 16; // × 15 ticks = 4 s
+        b.alert = 0;
+        banner('BREACH!', b.deep ? 'CHARGE LAID — THE GARRISON IS COMING OUT' : 'CHARGE LAID — STAND CLEAR');
         sfx.thunk();
         haptic('medium');
+        // the gun crew don't wait to be blown up: they come down your gallery for your generators
+        for (let k = 0; k < (b.deep ? 3 : 1); k++)
+          soldiers.push({ x: b.x + b.w / 2 + k * 0.7 * b.side, y: b.y, fy: 0, vy: 0, hp: 3, dir: -b.side, work: 0, anim: rand() * 10, atk: 0 });
+      } else if (!b.alert && !b.cool && nd < BAT_HEAR) {
+        // they can hear picks through the earth: from here it is a race
+        b.alert = 1;
+        b.cm = (b.deep ? 44 : 32) * 4 * (perks.sappers ? 2 : 1);
+        banner('THEY HEAR YOU DIGGING', `BREACH THE BATTERY IN ${b.cm / 4}s — OR THEIR COUNTER-MINE BLOWS YOUR GALLERY`);
+        haptic('medium');
+        sfx.thunk();
+      } else if (b.alert) {
+        if (b.cm <= 20 && b.cm % 4 === 0) sfx.tick();
+        if (--b.cm <= 0) {
+          b.alert = 0;
+          b.cool = 30 * 4;
+          game.cmBlown = (game.cmBlown || 0) + 1;
+          const tx = near && nd < 70 ? near.x : wx - b.side * 8,
+            ty = near && nd < 70 ? near.y - 1 : b.y - 2;
+          explode(tx, ty, 8, { fire: 0.3 });
+          banner('COUNTER-MINE!', 'THEY BLEW YOUR GALLERY IN — DIG BACK AND BREACH FASTER');
+        }
+      }
+    }
+    if (setBonus('iron')) for (const gn of gens) if (gn.hp < gn.max) gn.hp = Math.min(gn.max, gn.hp + 0.07); // FORTRESS: ~17 a minute
+    // a new stratum
+    {
+      const tr = Math.round(tierAt((game.deep || 0) + SKY));
+      if (tr > (game.tierSeen || 0)) {
+        game.tierSeen = tr;
+        banner(`ENTERING ${STRATA[tr].name}`, STRATA[tr].note);
+        sfx.thunk();
+        haptic('medium');
+        game.bannerHold = game.t + 3;
       }
     }
     // depth milestones
@@ -275,10 +386,10 @@ function updateDeep() {
       nextM = ((game.depthMark || 0) + 1) * 50;
     if (d >= nextM) {
       game.depthMark = (game.depthMark || 0) + 1;
-      const pay = 15 + game.depthMark * 10,
-        names = { 1: 'THE RED CLAY', 3: 'BLUE MARL', 5: 'THE OLD FRONT', 7: 'THE GLOW' };
+      const pay = (15 + game.depthMark * 10) * (setBonus('ore') ? 2 : 1);
       gold += pay;
-      banner(`DEPTH ${nextM}`, (names[game.depthMark] ? names[game.depthMark] + ' — ' : '') + `+◆${pay}`);
+      if (game.t > (game.bannerHold || 0)) banner(`DEPTH ${nextM}`, `+◆${pay}`);
+      else toast(`Depth ${nextM}  +◆${pay}`);
       sfx.coin();
     }
     const o = $('objStat');
@@ -320,6 +431,7 @@ function drawDeep() {
     px(b.x + b.w / 2 - 0.3, b.y - b.h + 2, 0.7, 0.7, b.fuse ? ((tick >> 2) & 1 ? '#ff4030' : '#601010') : '#c8402a'); // red lamp
     if (state === 'play' && !capThis) {
       if (b.fuse) wlabel(`${Math.ceil(b.fuse / 4)}`, b.x + b.w / 2, b.y - b.h - 1, '#ff5040', 4, 16, true);
+      else if (b.alert) wlabel(`COUNTER-MINE ${Math.ceil(b.cm / 4)}`, b.x + b.w / 2 + (b.side < 0 ? 12 : -12), b.y - b.h - 1, (tick >> 3) & 1 ? '#ff5040' : '#ffb0a0', 3, 14, true);
       else wlabel('ENEMY BATTERY', b.x + b.w / 2 + (b.side < 0 ? 9 : -9), b.y - b.h - 1, '#e0705a', 2.4, 12, true);
     }
   }

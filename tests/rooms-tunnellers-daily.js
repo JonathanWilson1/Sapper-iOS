@@ -3,7 +3,7 @@ const { chromium } = require('playwright-core');
   const b = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true });
   const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type()==='error') errs.push(m.text()); });
-  await p.goto('file:///Users/jonathanwilson/Developer/Sapper-iOS/web/index.html');
+  await p.goto('file://' + require('path').join(__dirname, '..', 'web', 'index.html'));
   await p.evaluate(()=>localStorage.setItem('sapper.tut','1'));
   await p.waitForTimeout(400);
   console.log('menu daily:', await p.locator('#dailyStat').innerText());

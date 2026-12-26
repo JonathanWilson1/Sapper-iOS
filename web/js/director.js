@@ -114,10 +114,14 @@ function columnWeights() {
   const raw = new Float32Array(W);
   for (let x = 0; x < W; x++) {
     let n = 0;
+    // the gunners range on what they can make out from above: generators and rooms at any depth, but shafts,
+    // galleries and timbering only in the first 70 rows. Going deep must never be what draws the shells.
+    const seen = surfOrig[x] + 70;
     for (let y = SKY; y < H; y++) {
       const i = y * W + x,
         t = g[i];
       if (t === HQ || t === ROOM) n += 3;
+      else if (y > seen) continue;
       else if (t === CONC || t === TIMBER || t === PUMP || t === MG || t === DRILL || t === LAMP || prop[i])
         n += 1;
       else if (t === E && y > surfOrig[x] + 2) n += 0.5;
@@ -237,6 +241,21 @@ const EVENTS = [
       );
       const n = 1 + Math.floor(game.intensity / 2);
       for (let k = 0; k < n; k++) schedule(1 + k * 5, () => spawnTunneller(drand() < 0.5 ? -1 : 1));
+    },
+  },
+  {
+    id: 'gas',
+    w: 1.5,
+    after: 170,
+    run() {
+      banner('GAS! GAS! GAS!', 'IT SINKS INTO YOUR WORKINGS — PUMPS VENT IT');
+      game.gasAttacks = (game.gasAttacks || 0) + 1;
+      const n = 3 + Math.round(game.intensity);
+      for (let k = 0; k < n; k++)
+        schedule(2 + rand() * 5, () => {
+          const s = spawnShell('gas', pickX());
+          s.pen = 0;
+        });
     },
   },
   {

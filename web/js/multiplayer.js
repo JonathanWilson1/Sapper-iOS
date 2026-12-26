@@ -61,6 +61,7 @@ const net = Object.assign(netFresh(), {
 });
 const ATTACKS = [
   { id: 'barrage', name: 'BARRAGE', cost: 60, label: 'AN ARTILLERY BARRAGE' },
+  { id: 'gas', name: 'GAS', cost: 70, label: 'GAS SHELLS' },
   { id: 'raid', name: 'RAID', cost: 80, label: 'A RAIDING PARTY' },
   { id: 'tunnel', name: 'TUNNEL', cost: 90, label: 'TUNNELLERS' },
   { id: 'heavy', name: 'HEAVY', cost: 130, label: 'THE HEAVY GUNS' },
@@ -971,6 +972,13 @@ function incomingAttack(kind, from, lv = 0) {
       schedule(2 + rand() * 5, () => big(spawnShell(rand() < 0.3 ? 'howitzer' : 'light', pickX())));
   if (kind === 'heavy')
     for (let k = 0; k < 4 + lv; k++) schedule(2.5 + k * 1.4, () => big(spawnShell('heavy', pickX())));
+  if (kind === 'gas')
+    for (let k = 0; k < 6 + lv * 2; k++)
+      schedule(2 + rand() * 4, () => {
+        const s = spawnShell('gas', pickX());
+        s.pen = 0;
+        s.gas = 70 + lv * 25;
+      });
   if (kind === 'raid') {
     game.raids++;
     for (let k = 0; k < 6 + lv * 3; k++) schedule(1 + k * 1.2, () => spawnSoldier(rand() < 0.5 ? -1 : 1));

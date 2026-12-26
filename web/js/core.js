@@ -35,16 +35,18 @@ const DRILL = 17,
   DOOR = 19,
   CRATE = 20, // buried supply crate
   RELIC = 21, // something from the last war, glowing
-  DUD = 22; // an unexploded shell
-const NT = 23;
+  DUD = 22, // an unexploded shell
+  GAS = 23; // old war gas: heavier than air, sinks into your workings, downs miners, burns
+const NT = 24;
 const SOLID = new Uint8Array(NT).fill(1);
 SOLID[E] = 0;
 SOLID[WATER] = 0;
 SOLID[FIRE] = 0;
+SOLID[GAS] = 0;
 //            E  SOIL SAND ROCK WATR TIMB BAGS CONC GOLD RUBB FIRE HQ  PUMP MG   BED GRAS LAMP
-const RES = [0, 1, 0.8, 2.5, 0.4, 1.5, 3.5, 6, 2.5, 0.6, 0, 5, 3, 3, 99, 1, 0.5, 3, 3, 4, 1, 99, 2];
-const HARD = [0, 0, 0, 2.5, 0, 1, 2.5, 5.5, 2.5, 0, 0, 99, 3, 3, 999, 0, 0, 2, 2.5, 4, 0.5, 999, 1.5];
-const DIGT = [0, 3, 2, 22, 0, 0, 0, 25, 4, 2, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 5, 40, 14];
+const RES = [0, 1, 0.8, 2.5, 0.4, 1.5, 3.5, 6, 2.5, 0.6, 0, 5, 3, 3, 99, 1, 0.5, 3, 3, 4, 1, 99, 2, 0];
+const HARD = [0, 0, 0, 2.5, 0, 1, 2.5, 5.5, 2.5, 0, 0, 99, 3, 3, 999, 0, 0, 2, 2.5, 4, 0.5, 999, 1.5, 0];
+const DIGT = [0, 3, 2, 22, 0, 0, 0, 25, 4, 2, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 5, 40, 14, 0];
 const SUPPORTS = new Uint8Array(NT);
 SUPPORTS[TIMBER] = 1;
 SUPPORTS[CONC] = 1;
@@ -67,6 +69,32 @@ const PROPBG = 99; // ceiling support map
 const hbuf = new Uint8Array(W * H);
 const surfOrig = new Int16Array(W);
 const SKY = 44;
+
+// ---------- strata: the ground changes as you go down. No hard lines: each layer fades into the next over a few rows,
+// at the same depths the renderer colours them. tierAt() runs 0 (topsoil) to 4 (the Glow) and everything that
+// cares about depth (drill speed, dig time, ore value, hazards) reads it.
+const STRATA = [
+  { name: 'TOPSOIL', from: 0 },
+  { name: 'THE RED CLAY', from: 45, to: 60, note: 'STIFFER GROUND · BETTER ORE' },
+  { name: 'THE BLUE MARL', from: 120, to: 140, note: 'HARD GOING · GAS POCKETS' },
+  { name: 'THE OLD FRONT', from: 210, to: 235, note: 'OLD WORKINGS · RICH SEAMS' },
+  { name: 'THE GLOW', from: 300, to: 330, note: 'THE RICHEST ORE THERE IS' },
+];
+const sstep = (a, b, v) => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+function tierAt(y) {
+  const d = y - SKY;
+  let t = 0;
+  for (let k = 1; k < STRATA.length; k++) t += sstep(STRATA[k].from, STRATA[k].to, d);
+  return t;
+}
+const tierLerp = (arr, t) => {
+  const k = Math.min(arr.length - 2, Math.floor(t));
+  return arr[k] + (arr[k + 1] - arr[k]) * (t - k);
+};
+const stratumName = y => STRATA[Math.round(tierAt(y))].name;
 
 let tick = 0,
   stampV = 1;
@@ -171,6 +199,7 @@ const PAL = {
   [CRATE]: [128, 94, 52, 10],
   [RELIC]: [150, 235, 215, 0],
   [DUD]: [96, 98, 90, 8],
+  [GAS]: [128, 150, 52, 22],
 };
 const palR = new Uint8Array(NT * 8),
   palG = new Uint8Array(NT * 8),
@@ -292,6 +321,11 @@ function genWorld(s) {
       }
       if (d > 85 && fbm(x * 0.08, y * 0.1, s + 37) > 0.76) {
         t = WATER;
+        wall = 1;
+      }
+      // pockets of old gas sealed in the marl and below: break into one and it pours out and sinks
+      if (d > 128 && t !== WATER && fbm(x * 0.085, y * 0.12, s + 61) > 0.775) {
+        t = GAS;
         wall = 1;
       }
       if (t === ROCK && fbm(x * 0.22, y * 0.22, s + 51) > 0.79 - d * 0.00025) t = GOLD;
