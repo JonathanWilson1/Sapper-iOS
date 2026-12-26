@@ -413,7 +413,7 @@ const ROOMDEFS = [
   {
     id: 'hospital',
     name: 'FIELD HOSPITAL',
-    desc: 'A medic rescues wounded miners. Patches up nearby generators',
+    desc: 'Medic saves wounded miners, mends generators',
     cost: 80,
   },
   { id: 'mine', name: 'MINE HEAD', desc: 'Ore dug within 30 cells pays 50% more', cost: 90 },

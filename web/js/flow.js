@@ -172,6 +172,7 @@ function gameOver() {
     bestScore = Math.max(+(localStorage.getItem(bk) || 0), sc),
     isBest = sc >= bestScore && sc > 0;
   localStorage.setItem(bk, bestScore);
+  localStorage.setItem('sapper.last', sc); // shown on the title screen's service record
   setTimeout(() => {
     const snap = document.createElement('canvas');
     snap.width = cv.width;

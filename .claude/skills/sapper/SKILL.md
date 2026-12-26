@@ -107,7 +107,7 @@ Set `localStorage.sapper.tut='1'` first so the tutorial doesn't block attacks. S
 
 ## UI redesign (branch `ui-redo`, 26 Dec 2026 — not on main or published yet)
 - He said the WebGL build "looks the same", so the whole interface was redrawn: stencil logo, enamel-sign buttons, brass gold plate and rank plate, icon cards for the tray, rooms, upgrades and attacks, three-card relic chooser, telegram toasts, red/brass banners, stamped game-over with a rolling score and XP bar. See ARCHITECTURE "The interface".
-- After any change to the look, run `node tests/ui-shots.js a 390 844` (and `s 375 667`, and `w 390 844 webkit`) and read the PNGs in `/tmp/sapper-out/ui-redo/`. It walks every screen and state, faking the Trench War ones.
+- After any change to the look, run `node tests/ui-shots.js a 390 844` (and `s 375 667`, and `w 390 844 webkit`) and read the PNGs in `/tmp/sapper-out/ui-redo/`. It walks every screen and state, faking the Trench War ones. `node tests/ui-rival.js a` adds a rival's page with a real snapshot (two pages through PeerJS, needs internet). Pulses animate opacity or transform only, never `filter`. Chips sit in one row beside the minimap and banners stay in the sky strip, so neither covers the bunker.
 
 ## Feedback history (keep honouring it)
 - Digging was too fiddly: marking plus miners replaced finger digging. Miners were too squat, then too few (raised 3 → 6).

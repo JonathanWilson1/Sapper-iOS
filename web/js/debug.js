@@ -156,7 +156,14 @@ function updateBest() {
   $('rankBadge').innerHTML = rankBadge(k);
   $('rankStat').innerHTML = `<b>${RANKS[k][0]}</b><span>${nx ? `${xp.toLocaleString()} / ${nx[1].toLocaleString()}` : xp.toLocaleString() + ' XP'}</span>`;
   $('xpFill').style.transform = `scaleX(${rankFrac(xp)})`;
-  $('bestStat').textContent = b ? `BEST ${bs.toLocaleString()} · HELD ${fmtT(b)}` : 'NO GAMES ON RECORD YET';
+  const last = +(localStorage.getItem('sapper.last') || 0),
+    wins = +(localStorage.getItem('sapper.wins') || 0);
+  $('bestStat').textContent = b ? '' : 'NO GAMES ON RECORD YET';
+  // service record: best score, longest hold, and the last run (or wins once there are any)
+  $('svcStat').innerHTML = b
+    ? `<span><b>${bs.toLocaleString()}</b>BEST</span><span><b>${fmtT(b)}</b>HELD</span>` +
+      (wins ? `<span><b>${wins}</b>${wins > 1 ? 'WINS' : 'WIN'}</span>` : `<span><b>${last ? last.toLocaleString() : '–'}</b>LAST</span>`)
+    : '';
   const ds = +(localStorage.getItem('sapper.daily.' + todayKey()) || 0);
   $('dailyStat').textContent = todayLabel() + (ds ? ` · BEST ${ds.toLocaleString()}` : ' · NOT PLAYED');
 }

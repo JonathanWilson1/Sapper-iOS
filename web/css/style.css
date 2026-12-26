@@ -384,7 +384,16 @@ button.off {
 #hqBar.hurt #hqFill {
   background: linear-gradient(180deg, #f0694d, #b33421 45%, #6c170c);
 }
-#hqBar.hurt {
+#hqBar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #ff5a3a;
+  opacity: 0;
+  pointer-events: none;
+}
+#hqBar.hurt::after {
+  opacity: 0.24;
   animation: throb 0.8s ease-in-out infinite;
 }
 #hqBar.last {
@@ -2065,14 +2074,24 @@ body.war #mini {
     transform: translateY(-26px) scale(0.9);
   }
 }
+/* pulses are opacity or transform only: both stay on the compositor, a filter repaints every frame */
 @keyframes alarm {
   50% {
-    filter: brightness(1.45);
+    opacity: 0.3;
   }
 }
 @keyframes throb {
   50% {
-    filter: brightness(1.5);
+    opacity: 0.45;
+  }
+}
+@keyframes flash {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.55;
   }
 }
 @keyframes blink {
@@ -2091,13 +2110,11 @@ body.war #mini {
 @keyframes goldUp {
   30% {
     transform: scale(1.14);
-    filter: brightness(1.35);
   }
 }
 @keyframes goldDown {
   25% {
-    transform: translateY(3px);
-    filter: brightness(0.7);
+    transform: translateY(3px) scale(0.96);
   }
 }
 @keyframes flare {
@@ -2136,8 +2153,7 @@ body.war #mini {
 }
 @keyframes bought {
   30% {
-    filter: brightness(1.9);
-    transform: scale(1.02);
+    transform: scale(1.03);
   }
 }
 @keyframes typeIn {
@@ -2240,7 +2256,219 @@ body.war #mini {
   .panel {
     padding: 12px 12px 10px;
   }
-  #sharePreview {
-    order: 5;
+}
+
+/* ================= round 2 ================= */
+/* gold plate and bought cards flash a white wash (opacity) instead of a brightness filter */
+#goldStat {
+  position: relative;
+}
+#goldStat::after,
+.rowcard::after,
+#banner.bad::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+#goldStat.up::after {
+  animation: flash 0.38s ease-out;
+}
+button.rowcard {
+  position: relative;
+}
+.rowcard.bought::after {
+  background: #ffe9a0;
+  animation: flash 0.5s ease-out;
+}
+#banner.bad.show {
+  animation: bannerIn 0.42s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+#banner.bad::after {
+  background: #ffd9a0;
+}
+#banner.bad.show::after {
+  animation: flash 0.5s 0.42s 3;
+}
+
+/* objective chips: one row in the sky strip beside the minimap, not a column down the dig face */
+#objStat {
+  top: calc(var(--sat) + 56px);
+  right: calc(var(--sar) + 54px);
+  flex-direction: row;
+  align-items: center;
+  gap: 3px;
+}
+body.war #objStat {
+  top: calc(var(--sat) + 103px);
+}
+.oc {
+  min-width: 0;
+  height: 19px;
+  padding: 3px 5px 0 4px;
+  font-size: 15px;
+  gap: 2px;
+}
+.oc .ic {
+  width: 13px;
+  height: 13px;
+  margin-top: -3px;
+}
+.oc.bt::before {
+  inset: -12px -3px -14px -3px;
+}
+
+/* banners sit in the sky under the chips and stay short, so the bunker is never under one */
+#banner {
+  top: calc(var(--sat) + 80px);
+  padding: 8px 14px 4px;
+}
+/* Trench War has tabs in the sky strip: the banner takes the chips' row while it shows */
+body.war #banner {
+  top: calc(var(--sat) + 101px);
+}
+#objStat {
+  transition: opacity 0.2s;
+}
+body.war:has(#banner.show) #objStat {
+  opacity: 0;
+}
+#banner b {
+  font-size: clamp(20px, 6.2vw, 26px);
+  letter-spacing: 0.06em;
+  text-wrap: balance;
+}
+#banner small {
+  margin-top: 2px;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  text-wrap: balance;
+}
+#banner.bad {
+  padding: 13px 16px 9px;
+  background:
+    var(--hazard) 0 0 / 100% 5px no-repeat,
+    var(--hazard) 0 100% / 100% 5px no-repeat,
+    var(--grain),
+    linear-gradient(180deg, #c5412a, #8f2414 60%, #6c170c);
+}
+#banner.bad b {
+  font-size: clamp(22px, 6.8vw, 28px);
+}
+
+/* title screen: name at the top, the live bunker lit in a window, orders under the thumb */
+#menu {
+  padding-top: calc(var(--sat) + 10px);
+  gap: 8px;
+  background:
+    linear-gradient(#000c, #0008 16%, #0000 30%, #0000 50%, #000b 62%, #000e 78%, #000);
+}
+#menu .logo {
+  margin-bottom: auto;
+}
+.record {
+  margin-top: 0;
+  flex-wrap: wrap;
+  row-gap: 7px;
+}
+.svc {
+  flex: 0 0 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.svc span {
+  padding: 5px 2px 2px;
+  border-radius: 3px;
+  text-align: center;
+  background: #1c13037a;
+  box-shadow: inset 0 1px 3px #000a, 0 1px 0 #fff5;
+  color: #f6e6b4;
+  font-size: 14px;
+  line-height: 1;
+  letter-spacing: 0.1em;
+}
+.svc b {
+  display: block;
+  font-size: 20px;
+  letter-spacing: 0.04em;
+  color: #fff3cf;
+  margin-bottom: 1px;
+}
+#bestStat:empty {
+  display: none;
+}
+
+/* game over: the photo sits beside the Share button, so it is on the first screenful everywhere */
+.sharerow {
+  width: min(100%, 360px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sharerow #sharePreview {
+  flex: none;
+  width: 84px;
+  padding: 3px 3px 9px;
+  margin: 0;
+  transform: rotate(-3deg);
+}
+.sharerow #sharePreview:not([src]),
+.sharerow #sharePreview[src=''] {
+  display: none;
+}
+.sharerow button {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-height: 700px) {
+  .sharerow #sharePreview {
+    width: 66px;
   }
+  /* seven rooms on one sheet without scrolling */
+  #roomsScr .hint {
+    display: none;
+  }
+  #roomsScr.sheet {
+    gap: 6px;
+    padding-top: 8px;
+  }
+  #menu .svc b {
+    font-size: 18px;
+  }
+}
+
+/* world labels ("TAP", "DRILL ◆10", "ENEMY BATTERY") as DOM chips, for a renderer that wants them to match the HUD:
+   one pooled <span class="wl"> per label inside a fixed, pointer-events:none layer, moved with transform only */
+.wl {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 19px;
+  padding: 3px 6px 0;
+  font: 700 15px/1 var(--f-st);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  color: var(--ink);
+  background: #0c0c0ab8;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px #ffffff14;
+  text-shadow: 0 1px 0 #000;
+  will-change: transform;
+}
+.wl.cost {
+  color: #f0cf6a;
+}
+.wl.poor {
+  color: #9a917c;
+}
+.wl.enemy {
+  color: #ff8d72;
+  box-shadow: inset 0 0 0 1px #de5a4088;
 }
