@@ -80,6 +80,17 @@ In play it also processes dig marks and runs the director.
 - **An upgrade:** add it to `UPGRADES` and read `up.<id>` where it applies.
 - **A relic boon:** add it to `PERKS` (`deep.js`) and read `perks.<id>` where it applies; one-off effects go in `takePerk()`.
 
+## The dig-deeper loop
+
+- **Strata** (`STRATA`, `tierAt(y)` in core.js): topsoil, red clay, blue marl, the Old Front, the Glow. `tierAt` is a smooth 0..4, never a hard line. Ore value (`ORE_TIER`), miner dig time (`DIG_TIER`) and drill pace (`DRILL_TIER`, bought back with DRILL BITS) all read it.
+- **Gas** (material `GAS`, id 23, physics.js): sealed pockets from the marl down and in the old workings (`workings`, deep.js). Heavier than air, downs miners, chokes generators, burns. Pumps vent it; GAS MASKS (upgrade or boon) ignore it. Arrives from above as the `gas` event and the Trench War GAS attack.
+- **Boon sets** (`SETS`, `setBonus(fam)`, deep.js): every boon has a family (`dig`, `ore`, `iron`); two of a family switch on its bonus.
+- **Batteries** hear miners within `BAT_HEAR` cells and start a counter-mine clock (`b.alert`, `b.cm`); breach first or lose the gallery. The garrison sallies on breach.
+- **The Big Push** (`bigPush`, director.js): every `PUSH_EVERY` seconds, warned `PUSH_WARN` seconds ahead, followed by a lull and a small payout. Solo only.
+- **Trench War saps**: two batteries with `sap: true`; blowing one calls `sapMines()` (multiplayer.js), a free `mine` attack on every living rival.
+- **Shell targeting** (`pickX`): shafts and galleries count only in the top 70 rows, so going deep never draws fire.
+- Play-test bots: `node tests/bots/harness.js bots=idle,smart seeds=1,2,3 max=900`. Mechanics tests: `node tests/gameplay-loops.js` (in `npm run smoke`).
+
 ## Multiplayer (Trench War)
 - **Connection:** PeerJS. The host's id is `sapper-war-<CODE>`; the others connect to the host, and the host relays.
 - **Own game, shared seed:** each phone simulates only its own bunker, on the same seed.

@@ -106,7 +106,7 @@ function clearFinds() {
   perks = {};
   perkQueue = 0;
   gasBurnt = 0;
-  Object.assign(game, { hutFree: 0, noHut: 0, blunt: -1, gasWarn: -99, vented: 0, tierSeen: 0, sets: 0, cmBlown: 0 });
+  Object.assign(game, { hutFree: 0, noHut: 0, blunt: -1, gasWarn: -99, vented: 0, tierSeen: 0, sets: 0, cmBlown: 0, sapTip: false, pushes: 0, pushAt: PUSH_EVERY, pushWarned: false });
 }
 function placeFinds(withBatteries) {
   clearFinds();
@@ -190,12 +190,16 @@ function placeFinds(withBatteries) {
     }
     workings.push({ x: x0, y: y0, w: len, h: 5 });
   }
-  // enemy batteries: a gun pit dug into each edge of the map, two a side
-  if (!withBatteries) return;
+  // enemy batteries: a gun pit dug into each edge of the map, two a side.
+  // In a Trench War there are two forward saps instead (one shallow, one deep, the same for every player):
+  // blow one and your sappers mine under every rival's line.
+  const war = !demo && game.war;
+  if (!withBatteries && !war) return;
   const BW = 9,
     BH = 6;
   for (const side of [-1, 1])
     for (let n = 0; n < 2; n++) {
+      if (war && n !== (side < 0 ? 0 : 1)) continue;
       const x0 = side < 0 ? 0 : W - BW,
         col = side < 0 ? 4 : W - 5,
         fy = surfOrig[col] + (n ? 150 + ((r() * 40) | 0) : 52 + ((r() * 26) | 0));
@@ -215,7 +219,7 @@ function placeFinds(withBatteries) {
           hp[i] = 0;
         }
       fillRect(x0, fy + 1, BW, 1, CONC);
-      batteries.push({ side, x: x0, y: fy, w: BW, h: BH, done: false, fuse: 0, fire: 0, deep: n, alert: 0, cm: 0, cool: 0 });
+      batteries.push({ side, x: x0, y: fy, w: BW, h: BH, done: false, fuse: 0, fire: 0, deep: n, alert: 0, cm: 0, cool: 0, sap: war });
     }
 }
 // a miner has dug one cell of a find
@@ -293,6 +297,12 @@ function blowBattery(b) {
     pay = 100 + 40 * game.bat;
   gold += pay;
   popup(cx, cy - 6, '+' + pay);
+  haptic('heavy');
+  if (b.sap) {
+    const n = sapMines();
+    banner('SAP BLOWN', n ? `YOUR MINES GO UP UNDER ${n > 1 ? 'EVERY RIVAL' : 'YOUR RIVAL'}  +◆${pay}` : `+◆${pay}`);
+    return;
+  }
   // the guns need time to re-lay: a ceasefire, and a lighter war from here on
   game.nextEvent = Math.max(game.nextEvent, game.t + 35);
   game.harassAt = Math.max(game.harassAt, game.t + 35);
@@ -317,6 +327,10 @@ function updateDeep() {
       }
     }
   if (state !== 'play') return;
+  if (game.war && batteries.length && !game.sapTip && game.t > 25) {
+    game.sapTip = true;
+    toast('ORDERS: tunnel out to an ENEMY SAP (⚑ on the map) and blow it — your sappers mine every rival');
+  }
   if (tick % 15 === 0) {
     for (const b of batteries) {
       if (b.done) continue;
@@ -395,13 +409,17 @@ function updateDeep() {
     const o = $('objStat');
     if (o) {
       const left = batteries.filter(b => !b.done).length,
-        txt = (batteries.length ? `⚑ ${batteries.length - left}/${batteries.length}` : '') + (game.relics ? `  ★${game.relics}` : '');
+        txt =
+          (batteries.length ? `⚑ ${batteries.length - left}/${batteries.length}` : '') +
+          (game.relics ? `  ★${game.relics}` : '') +
+          (game.deep > 30 ? `  ▼${game.deep}` : '');
       if (o.textContent !== txt) o.textContent = txt;
     }
   }
 }
 // lit sprites for the things in this file (called from drawEntities)
 function drawDeep() {
+  if (net.on && net.view !== 'me') return; // a rival's page: these are your pits, not theirs
   for (const b of batteries) {
     const fl = b.y,
       gx = b.side < 0 ? b.x + 1 : b.x + b.w - 7,
@@ -432,7 +450,7 @@ function drawDeep() {
     if (state === 'play' && !capThis) {
       if (b.fuse) wlabel(`${Math.ceil(b.fuse / 4)}`, b.x + b.w / 2, b.y - b.h - 1, '#ff5040', 4, 16, true);
       else if (b.alert) wlabel(`COUNTER-MINE ${Math.ceil(b.cm / 4)}`, b.x + b.w / 2 + (b.side < 0 ? 12 : -12), b.y - b.h - 1, (tick >> 3) & 1 ? '#ff5040' : '#ffb0a0', 3, 14, true);
-      else wlabel('ENEMY BATTERY', b.x + b.w / 2 + (b.side < 0 ? 9 : -9), b.y - b.h - 1, '#e0705a', 2.4, 12, true);
+      else wlabel(b.sap ? 'ENEMY SAP' : 'ENEMY BATTERY', b.x + b.w / 2 + (b.side < 0 ? 9 : -9), b.y - b.h - 1, '#e0705a', 2.4, 12, true);
     }
   }
 }

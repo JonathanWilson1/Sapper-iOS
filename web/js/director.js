@@ -87,6 +87,7 @@ function endTutorial(done) {
   }
   game.nextEvent = game.t + 40;
   game.harassAt = game.t + 60;
+  game.pushAt = game.t + PUSH_EVERY;
   game.tOffset = game.t;
 }
 
@@ -268,6 +269,42 @@ const EVENTS = [
     },
   },
 ];
+// ---------- the set piece: every two and a half minutes they throw everything at once. You get a warning to brace,
+// and a lull afterwards to dig, rebuild and go deeper. It takes the place of the ordinary waves either side of it.
+const PUSH_EVERY = 150,
+  PUSH_WARN = 12;
+function bigPush() {
+  const k = (game.pushes = (game.pushes || 0) + 1),
+    it = game.intensity;
+  banner(k > 1 ? `THE BIG PUSH — No. ${k}` : 'THE BIG PUSH', 'HOLD THE LINE');
+  haptic('heavy');
+  game.barrages++;
+  game.raids++;
+  const n = 7 + Math.round(it * 3);
+  for (let j = 0; j < n; j++) schedule(1 + rand() * 9, () => spawnShell(rand() < 0.25 ? 'howitzer' : 'light', pickX()));
+  const m = 2 + Math.round(it * 1.6);
+  for (let j = 0; j < m; j++) schedule(3 + j * 1.2, () => spawnSoldier(j % 2 ? -1 : 1));
+  if (k >= 2) for (let j = 0; j < k - 1 && j < 4; j++) schedule(5 + j * 1.8, () => spawnShell('heavy', pickX()));
+  if (k >= 3)
+    for (let j = 0; j < 3; j++)
+      schedule(6 + j, () => {
+        const s = spawnShell('gas', pickX());
+        s.pen = 0;
+      });
+  maybeBuster();
+  // then the guns draw breath
+  game.nextEvent = game.t + 36;
+  game.harassAt = game.t + 22;
+  game.pushAt = game.t + PUSH_EVERY;
+  game.pushWarned = false;
+  schedule(17, () => {
+    if (state !== 'play' || !gens.length) return;
+    const pay = 30 + 20 * k;
+    gold += pay;
+    banner('PUSH REPULSED', `+◆${pay} · THE GUNS DRAW BREATH — DIG`);
+    sfx.coin();
+  });
+}
 function tremor() {
   shake = 16;
   sfx.boom(14, 0.6);
@@ -307,6 +344,14 @@ function updateDirector() {
       game.t +
       Math.max(1.3, 6.5 - game.t / 45) * (0.6 + drand() * 0.8) * (game.war ? 1.6 : 1) * (perks.flak ? 1.5 : 1) * (1 + 0.2 * (game.bat || 0));
   }
+  if (game.pushAt && game.t >= game.pushAt - PUSH_WARN && !game.pushWarned) {
+    game.pushWarned = true;
+    banner('THE BIG PUSH IS COMING', `EVERYTHING THEY HAVE — ${PUSH_WARN} SECONDS`);
+    haptic('medium');
+    sfx.whistle(true);
+    game.nextEvent = Math.max(game.nextEvent, game.pushAt + 1); // nothing else until it lands
+  }
+  if (game.pushAt && game.t >= game.pushAt) bigPush();
   if (game.t >= game.nextEvent) {
     const pool = EVENTS.filter(e => game.t >= e.after);
     let tw = pool.reduce((a, e) => a + e.w, 0),

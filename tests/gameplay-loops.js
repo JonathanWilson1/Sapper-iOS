@@ -272,6 +272,78 @@ const check = (name, ok, extra = '') => {
   check("lose every hut and the next one is free, once", r.cost0 === 100 && r.costFree === 0 && r.placed && r.costAfter === 100, r);
   await p.close();
 
+  // ---- the Big Push
+  p = await b.newPage({ viewport: { width: 390, height: 844 } });
+  p.on('pageerror', e => errs.push(e.message));
+  await p.addInitScript(() => { localStorage.setItem('sapper.tut', '1'); localStorage.setItem('sapper.mute', '1'); });
+  await p.goto(URL);
+  await p.waitForFunction(() => window.__sapper);
+  r = await p.evaluate(() => {
+    startGame();
+    debugGod = true;
+    const out = { at: game.pushAt };
+    game.t = game.pushAt - 13;
+    game.nextEvent = game.t + 5;
+    window.__sapper.fast(120);
+    out.warned = game.pushWarned;
+    out.held = game.nextEvent > game.pushAt;
+    const s0 = game.shells || 0;
+    window.__sapper.fast(60 * 12);
+    out.pushes = game.pushes;
+    let peak = 0, raid = 0;
+    for (let k = 0; k < 10; k++) { window.__sapper.fast(60); peak = Math.max(peak, shells.length); raid = Math.max(raid, soldiers.length); }
+    out.peak = peak; out.raid = raid;
+    out.lull = game.nextEvent - game.t;
+    out.next = game.pushAt - game.t;
+    const g0 = gold;
+    window.__sapper.fast(60 * 8);
+    out.paid = gold - g0;
+    return out;
+  });
+  check('the Big Push is announced, then lands', r.at === 150 && r.warned && r.held && r.pushes === 1 && r.raid >= 2, r);
+  check('holding it pays, and a lull follows', r.paid >= 50 && r.lull > 10 && r.next > 120, { paid: r.paid, lull: Math.round(r.lull) });
+  await p.close();
+
+  // ---- Trench War: forward saps
+  p = await b.newPage({ viewport: { width: 390, height: 844 } });
+  p.on('pageerror', e => errs.push(e.message));
+  await p.addInitScript(() => { localStorage.setItem('sapper.tut', '1'); localStorage.setItem('sapper.mute', '1'); });
+  await p.goto(URL);
+  await p.waitForFunction(() => window.__sapper);
+  r = await p.evaluate(() => {
+    startGame({ war: true, seed: 4242 });
+    debugGod = true;
+    const out = { saps: batteries.length, sap: batteries.every(q => q.sap), pushAt: game.pushAt };
+    // pretend two rivals are in the war
+    const sent = [];
+    net.on = true; net.started = true; net.myId = 'me';
+    net.players = { me: { name: 'ME', alive: true }, a: { name: 'A', alive: true }, b: { name: 'B', alive: true }, c: { name: 'C', alive: false } };
+    const realSend = netSend;
+    netSend = m => sent.push(m);
+    blowBattery(batteries[0]);
+    netSend = realSend;
+    out.sent = sent.map(m => [m.t, m.to, m.kind]);
+    out.won = !!game.won;
+    out.tray = ATTACKS.filter(a => !a.hidden).map(a => a.id);
+    net.on = false; net.started = false; net.pending = [];
+    // and on the receiving end
+    const h0 = gens[0].hp;
+    debugGod = false;
+    incomingAttack('mine', 'A', 0);
+    let boom = 0;
+    const ex = explode;
+    explode = (...a) => { boom++; return ex(...a); };
+    for (let k = 0; k < 6; k++) window.__sapper.fast(60);
+    explode = ex;
+    out.boom = boom; out.genLeft = gens.length ? Math.round(gens[0].hp) : 0; out.h0 = h0;
+    return out;
+  });
+  check('a Trench War has two enemy saps and no Big Push', r.saps === 2 && r.sap, { saps: r.saps });
+  check('blowing a sap mines every living rival, and is not a win', r.sent.length === 2 && r.sent.every(m => m[0] === 'attack' && m[2] === 'mine') && !r.won, r.sent);
+  check('the mine cannot be bought from the tray', !r.tray.includes('mine') && r.tray.includes('gas'), r.tray);
+  check('a mine under your line goes off beside a generator without killing it outright', r.boom >= 1 && r.genLeft > 0 && r.genLeft < r.h0, { hp: r.genLeft });
+  await p.close();
+
   // ---- it draws, with and without WebGL
   for (const q of ['', '?nogl']) {
     p = await fresh(q);
