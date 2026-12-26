@@ -14,7 +14,9 @@ The scripts are ordinary `<script>` tags, loaded in the order `index.html` lists
 | `director.js` | Boot Camp tutorial steps; the attack director (`EVENTS`, timing, rain) |
 | `deep.js` | Buried finds (crates, duds, relics), relic boons (`PERKS`, `perks`), enemy batteries and the win, depth milestones, rank/XP |
 | `render.js` | Camera and zoom, entity sprites (`drawEntities`), unlit overlays (`drawOverlays`, `wlabel`), the dig loupe, the minimap, and the canvas fallback renderer |
-| `gfx.js` | The WebGL2 renderer: material shader, flood-fill light map, sky, bloom, shockwaves. Used whenever `gfx.ok` |
+| `gfx3d.js` | The Three.js renderer (vendored `web/three.min.js`, r159), used first when WebGL2 and Three are there. An off-axis perspective camera whose z=0 plane is exactly the 2D camera, so touch, labels and overlays line up. One quad ray-marches the cell grid as a 4.5-cell-deep slab (front face, floors, walls, back wall, props, water, fire); instanced boxes and billboards on top; HDR bloom and grade. `gfx.flat` gives the flat view for the share GIF. `?gq=1` pins quality; `gfx.info()` reports frame cost |
+| `models3d.js` | What the 3D renderer draws each frame: the battlefield above ground (`buildField3D`), buildings, people, shells and effects (`draw3D`) |
+| `gfx.js` | The flat WebGL2 renderer, the fallback when `gfx3d` is not ok (or `?gl2d`): material shader, flood-fill light map, sky, bloom, shockwaves. Used whenever `gfx.ok` |
 | `ui.js` | Synthesised sound (`sfx`), toasts and banners, tray and HUD, all touch/mouse input |
 | `flow.js` | `startGame()`, `gameOver()`, pause/resume, menu |
 | `share.js` | Replay capture, the GIF encoder, the share card and Share button |
