@@ -57,6 +57,7 @@ function update() {
   updateMedics();
   updateDoors();
   updateDiggers();
+  updateDeep();
   netTick();
   if (state === 'play') {
     game.t += 1 / 60;
@@ -138,10 +139,21 @@ function frameBody(now) {
     if (p) digAt = toWorld(p.x, p.y);
   }
   capThis = (state === 'play' || state === 'dying') && now - lastCapAt >= 120; // a steady ~8 fps whatever the screen's refresh rate; these frames skip text labels
-  render();
-  if (capThis) {
-    lastCapAt = now;
+  if (capThis && gfx.ok) {
+    // the replay wants plain pixel art: draw a flat frame for it, then the real one for the screen
+    gfx.flat = true;
+    render();
     captureFrame();
+    gfx.flat = false;
+    lastCapAt = now;
+    capThis = false;
+    render();
+  } else {
+    render();
+    if (capThis) {
+      lastCapAt = now;
+      captureFrame();
+    }
   }
   if (state === 'play' && net.on && frameN % 20 === 0) refreshTabs();
   if (state === 'play') {

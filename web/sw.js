@@ -4,7 +4,7 @@
 const CACHE = 'sapper-v4';
 const FILES = [
   './', './index.html', './manifest.json', './icon-180.png', './icon-512.png', './peerjs.min.js', './css/style.css',
-  ...['core', 'buildings', 'physics', 'combat', 'miners', 'director', 'render', 'ui', 'flow', 'share', 'multiplayer', 'debug', 'main']
+  ...['core', 'buildings', 'physics', 'combat', 'miners', 'director', 'deep', 'render', 'gfx', 'ui', 'flow', 'share', 'multiplayer', 'debug', 'main']
     .map(n => `./js/${n}.js`),
 ];
 const base = new URL('./', self.location);

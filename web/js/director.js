@@ -275,7 +275,7 @@ function updateDirector() {
       }
     return;
   }
-  game.intensity = 1 + game.t / 110;
+  game.intensity = Math.max(1, 1 + game.t / 110 - 0.3 * (game.bat || 0)); // every battery you silence takes guns out of the war
   for (let k = timers.length - 1; k >= 0; k--)
     if (game.t >= timers[k].at) {
       const f = timers[k].fn;
@@ -284,7 +284,9 @@ function updateDirector() {
     }
   if (game.t >= game.harassAt) {
     spawnShell(game.t > 200 && rand() < 0.3 ? 'howitzer' : 'light', pickX());
-    game.harassAt = game.t + Math.max(1.3, 6.5 - game.t / 45) * (0.6 + drand() * 0.8) * (game.war ? 1.6 : 1);
+    game.harassAt =
+      game.t +
+      Math.max(1.3, 6.5 - game.t / 45) * (0.6 + drand() * 0.8) * (game.war ? 1.6 : 1) * (perks.flak ? 1.5 : 1) * (1 + 0.2 * (game.bat || 0));
   }
   if (game.t >= game.nextEvent) {
     const pool = EVENTS.filter(e => game.t >= e.after);
@@ -310,6 +312,7 @@ function updateDirector() {
         banner('GIANT METEOR', "IT'S GOING TO LEAVE A HOLE");
         schedule(2.5, () => spawnShell('giant', pickX()));
       });
+    if (perks.salvage) gold += 25;
     if (game.events > 1) {
       gold += 15;
       schedule(9, () => toast('Held the line  +15 ◆'));

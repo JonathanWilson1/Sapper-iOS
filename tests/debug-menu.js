@@ -13,7 +13,9 @@ const { chromium } = require('playwright-core');
     const label = await p.locator('#debugList button').nth(k).innerText();
     if (/LOSE/.test(label)) continue;
     await p.locator('#debugList button').nth(k).click(); names.push(label);
-    await p.evaluate(()=>window.__sapper.fast(240));
+    if (await p.locator('#perkScr').isVisible()) await p.locator('#perkList button').first().click();
+    await p.evaluate(()=>{ for (const gn of gens) gn.hp = 1e6; window.__sapper.fast(240); }); // the buttons are under test, not survival
+    if (await p.locator('#perkScr').isVisible()) await p.locator('#perkList button').first().click();
     await p.click('#pauseBtn'); await p.click('#debugBtn');
   }
   console.log('fired', names.length, 'buttons; state', await p.evaluate(()=>window.__sapper.state), 'god', await p.evaluate(()=>debugGod), 'ERRORS', errs);

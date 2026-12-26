@@ -47,7 +47,7 @@ function captureFrame() {
     oy = (((-cam.y % 1) + 1) % 1) * scale;
   sy = oy + Math.round((sy - oy) / scale) * scale;
   x.imageSmoothingEnabled = false;
-  x.drawImage(cv, ox + scale / 2, sy + scale / 2, cw * scale, sh2, 0, 0, cw, ch);
+  x.drawImage(gfx.ok ? gfx.canvas : cv, ox + scale / 2, sy + scale / 2, cw * scale, sh2, 0, 0, cw, ch);
   capHead = (capHead + 1) % CAP_N;
   capCount = Math.min(CAP_N, capCount + 1);
 }
@@ -250,7 +250,7 @@ function drawCardOverlay(x, sc, t) {
   x.textAlign = 'center';
   x.fillStyle = '#cdb98a';
   x.font = `700 ${13 * k}px ${mono}`;
-  x.fillText('I HELD THE LINE FOR', GIF_W / 2, T + 10 * k);
+  x.fillText(game.won ? 'I SILENCED THE GUNS IN' : 'I HELD THE LINE FOR', GIF_W / 2, T + 10 * k);
   x.fillStyle = '#f0d68a';
   x.font = `900 ${40 * k}px ${mono}`;
   x.fillText(fmtT(t), GIF_W / 2, T + 48 * k);
@@ -362,7 +362,7 @@ function buildShareCard(snap, sc, t) {
   x.textAlign = 'center';
   x.fillStyle = '#cdb98a';
   x.font = `700 34px ${mono}`;
-  x.fillText('I HELD THE LINE FOR', 540, 800);
+  x.fillText(game.won ? 'I SILENCED THE GUNS IN' : 'I HELD THE LINE FOR', 540, 800);
   x.fillStyle = '#f0d68a';
   x.font = `900 120px ${mono}`;
   x.fillText(fmtT(t), 540, 920);
@@ -395,6 +395,7 @@ function buildShareCard(snap, sc, t) {
   x.fillText(SHARE_URL.replace('https://', ''), 540, 1325);
   shareText =
     (game.daily ? `SAPPER daily challenge (${todayLabel()}): ` : '') +
+    (game.won ? `I blew all four enemy batteries in ${fmtT(t)} in SAPPER. Score ${sc.toLocaleString()}. Can you beat it? ${SHARE_URL}` : '') ||
     `I held the line for ${fmtT(t)} in SAPPER — survived ${game.meteors} meteor strike${game.meteors === 1 ? '' : 's'} and ${game.raids} wave${game.raids === 1 ? '' : 's'} of raiders. Score ${sc.toLocaleString()}. Can you beat it? ${SHARE_URL}`;
   shareCardUrl = c.toDataURL('image/png');
   $('sharePreview').src = shareCardUrl;

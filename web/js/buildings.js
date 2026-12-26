@@ -10,7 +10,7 @@ const GEN_W = 14,
 const glowLoss = d => Math.min(0.8, Math.max(0, d - 20) / 200); // THE GLOW: the deeper, the more it saps a generator (never all of it)
 function genRate(x, y) {
   const d = Math.max(0, y - surfOrig[Math.max(0, Math.min(W - 1, x | 0))]);
-  return 1.2 * (1 - glowLoss(d));
+  return 1.2 * (1 - glowLoss(d) * (perks.deep ? 0.5 : 1));
 }
 // generators packed close together share the same supply line: each one's output is split with its neighbours
 const GEN_SPACING = 30;
@@ -61,8 +61,9 @@ function overcharge(gn) {
 }
 function hurtGen(gn, dmg) {
   if (!gn || debugGod) return;
-  gn.hp -= dmg;
+  gn.hp -= dmg * (perks.shelter ? 0.7 : 1);
   gn.hit = 10;
+  if (state === 'play') gfx.hurt = Math.min(1, (gfx.hurt || 0) + dmg / 25);
 }
 function nearestGen(x, y) {
   let best = null,
@@ -95,8 +96,8 @@ function updateGens() {
         gn.cool = OC_COOL;
         toast('Generator back to normal — cooling down');
       }
-      gn.hp -= 0.01;
-      if (rand() < 0.06) {
+      if (!perks.cool) gn.hp -= 0.01;
+      if (!perks.cool && rand() < 0.06) {
         const x = gn.x - 1 + ((rand() * (gn.w + 2)) | 0),
           y = gn.y - 2 + ((rand() * (gn.h + 2)) | 0);
         if (inB(x, y) && g[y * W + x] === E) {
@@ -159,7 +160,8 @@ function mineOre(x, y) {
   const d = Math.max(0, y - surfOrig[x]);
   let v = Math.round(5 + 10 * Math.min(1, d / 250));
   if (roomNear('mine', x, y, 30)) v = Math.round(v * 1.5);
-  if (rand() < 0.03) {
+  if (perks.rich) v = Math.round(v * 1.4);
+  if (rand() < (perks.lucky ? 0.12 : 0.03)) {
     v = 40;
     popup(x, y, 'NUGGET +40');
     sfx.coin();
@@ -333,6 +335,7 @@ function updateDrills() {
           }
         }
     d.y++;
+    if (d.y - SKY > (game.deep || 0)) game.deep = d.y - SKY;
     d.rem--;
     if (d.rem % 4 === 0) sfx.dig();
     queueRockCheck(d.x + DRILL_W / 2, by, 5);

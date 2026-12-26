@@ -1,6 +1,6 @@
 # How SAPPER works
 
-A plain web page: `web/index.html` (the screens), `web/css/style.css`, and 13 scripts in `web/js/`. There's no build step and no framework.
+A plain web page: `web/index.html` (the screens), `web/css/style.css`, and 15 scripts in `web/js/`. There's no build step and no framework.
 
 The scripts are ordinary `<script>` tags, loaded in the order `index.html` lists them, and they **share one global scope**. So a `let gens` in `core.js` is the same variable everywhere. Anything a file does at the top level may only use things defined in itself or in an earlier file; function bodies can use anything.
 
@@ -12,7 +12,9 @@ The scripts are ordinary `<script>` tags, loaded in the order `index.html` lists
 | `combat.js` | Shells and meteors (incl. buster and driller), raiders, enemy tunnellers, pumps and MG nests, particles |
 | `miners.js` | Dig marks and zones, miners (BFS pathfinding, digging, building), medics, wounded miners |
 | `director.js` | Boot Camp tutorial steps; the attack director (`EVENTS`, timing, rain) |
-| `render.js` | Camera and zoom, the world renderer with lighting, entity sprites, overlays, the dig loupe, the minimap |
+| `deep.js` | Buried finds (crates, duds, relics), relic boons (`PERKS`, `perks`), enemy batteries and the win, depth milestones, rank/XP |
+| `render.js` | Camera and zoom, entity sprites (`drawEntities`), unlit overlays (`drawOverlays`, `wlabel`), the dig loupe, the minimap, and the canvas fallback renderer |
+| `gfx.js` | The WebGL2 renderer: material shader, flood-fill light map, sky, bloom, shockwaves. Used whenever `gfx.ok` |
 | `ui.js` | Synthesised sound (`sfx`), toasts and banners, tray and HUD, all touch/mouse input |
 | `flow.js` | `startGame()`, `gameOver()`, pause/resume, menu |
 | `share.js` | Replay capture, the GIF encoder, the share card and Share button |
@@ -42,13 +44,21 @@ The scripts are ordinary `<script>` tags, loaded in the order `index.html` lists
 
 In play it also processes dig marks and runs the director.
 
+## Drawing a frame
+- `#gl` (WebGL) sits under `#c` (2D). With `gfx.ok`, `renderWorld()` calls `gfx.render()` and then paints only labels, ghosts and the loupe on `#c`. Without WebGL2 (or with `?nogl`), the old per-cell canvas renderer in `render.js` draws everything on `#c`.
+- `gfx.render()` each frame: draws the sprites (`drawEntities`) to an offscreen 2D canvas and uploads it; packs the visible rows of `g/sh/bgc/prop/ladder/mark/hp` into a data texture; computes the light map on the CPU (`computeLight`: seed the sources, then sweep so light floods through open space and dies in solid earth); runs the scene shader, a two-size bloom, and a post pass (shockwaves from `flashes`, grade, vignette, grain).
+- Materials are drawn by the shader at 4×4 texels a cell from the cell's id. A new material needs a branch in `FS_SCENE` (it falls back to its flat `PAL` colour otherwise) and, if it glows, a seed in `computeLight`.
+- Text drawn with the sprites must go through `wlabel()` so it lands on the top canvas, sharp and unlit.
+- Replay (share GIF) frames are drawn with `gfx.flat = true`: plain cell colours, no grain.
+- `gfx.q` drops the internal resolution a notch when frames run long.
+
 ## The world
 - The grid is `W×H` = 192×440 cells, indexed `i = y*W + x`. Rows 0 to about 44 are sky.
 - Per-cell arrays (all `Uint8Array(W*H)`):
 
   | Array | Holds |
   |---|---|
-  | `g` | material id: `E SOIL SAND ROCK WATER TIMBER BAGS CONC GOLD RUBBLE FIRE HQ(generator) PUMP MG BED GRASS LAMP DRILL ROOM DOOR` |
+  | `g` | material id: `E SOIL SAND ROCK WATER TIMBER BAGS CONC GOLD RUBBLE FIRE HQ(generator) PUMP MG BED GRASS LAMP DRILL ROOM DOOR CRATE RELIC DUD` |
   | `hp` | dig progress or fire life |
   | `sh` | colour noise per cell |
   | `st` | "already moved this tick" stamp |
@@ -68,19 +78,23 @@ In play it also processes dig marks and runs the director.
 - **A room:** add it to `ROOMDEFS` (`buildings.js`), give it an interior in the room drawing in `render.js`, and put its effect in `updateRooms()`.
 - **A threat:** add it to `EVENTS` (`director.js`). For Trench War, add an entry to `ATTACKS` and a branch in `incomingAttack()` (`multiplayer.js`).
 - **An upgrade:** add it to `UPGRADES` and read `up.<id>` where it applies.
+- **A relic boon:** add it to `PERKS` (`deep.js`) and read `perks.<id>` where it applies; one-off effects go in `takePerk()`.
 
 ## Multiplayer (Trench War)
 - **Connection:** PeerJS. The host's id is `sapper-war-<CODE>`; the others connect to the host, and the host relays.
 - **Own game, shared seed:** each phone simulates only its own bunker, on the same seed.
+- **Who's who:** a joiner sends `hello` with a secret key made for that war; the host answers `welcome`. If the connection drops, the joiner reconnects with the same key and carries on as the same player (`hostHello`, `rejoin`).
+- **Heartbeat** (`netBeat`, once a second on a timer, so it also runs while paused): sends `status`, spots silent players (NO SIGNAL after 7 s, out after 60 s away), reconnects to the host or the PeerJS server, and re-sends unacknowledged attacks. A long gap between beats means this phone was asleep, so nobody is timed out for it.
 - **Messages:**
-  - `status`: once a second.
-  - `snap`: run-length-encoded cells plus entity tuples, every 0.5 s; the whole map every 5 s.
-  - `attack` and `dead`.
-- **Untrusted input:** everything received is cleaned (`cleanName`, `validId`, `cleanEnt`) before use.
-- **Rival pages:** to draw one, `renderRival()` temporarily swaps their cells and entities into the globals, calls the normal renderer, and swaps yours back.
+  - `status`: once a second (generators, gold, whose page you're watching, paused, dead).
+  - `snap`: only the rows of cells that changed (run-length encoded bands) plus entity tuples. Six a second while a rival is watching your page, one a second otherwise. Numbered: a receiver that misses one sends `need` and gets a whole bunker. Skipped, not queued, when a link is backed up.
+  - `attack`: numbered; the target answers `ack` and ignores repeats. One that arrives while the target is paused or in a menu waits and lands on resume.
+  - `dead`, `left`, `away`, `bye` (someone went back to the menu).
+- **Untrusted input:** everything received is cleaned (`cleanName`, `validId`, `cleanEnt`, `applyBands`) before use.
+- **Rival pages:** to draw one, `renderRival()` temporarily swaps their cells and entities into the globals, calls the normal renderer, and swaps yours back. `smoothView()` moves their miners, raiders and shells between snapshots first.
 
 ## Testing and publishing
-- `tests/`: headless Chrome and WebKit scripts (`npm i`, then `node <test>.js`; `trench-war.js` needs `web/` served on :8799). Read the results before publishing.
+- `tests/`: headless Chrome and WebKit scripts (`npm i`, then `node <test>.js`; `trench-war.js` and `lobby-guards.js` serve `web/` themselves and need internet for the PeerJS server). Read the results before publishing.
 - `scripts/deploy.sh`: copies `web/` to the `gh-pages` branch and stamps the build id in `js/core.js`. The live site is https://jonathanwilson1.github.io/Sapper-iOS/
 - `sw.js`: makes the home-screen app work offline. **Any new file must be added to its `FILES` list.**
 - iOS shell: `Sources/SapperApp.swift` + `project.yml` (XcodeGen) bundle the whole `web/` folder into a WKWebView.

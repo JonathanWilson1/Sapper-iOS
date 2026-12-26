@@ -9,7 +9,7 @@ A fun game Jonathan plays with friends. **Not a money project**: don't pitch pri
 
 - Repo: `~/Developer/Sapper-iOS` → github.com/JonathanWilson1/Sapper-iOS (public)
 - Live: **https://jonathanwilson1.github.io/Sapper-iOS/**. Jonathan plays it on iPhone as a home-screen web app, often away from his Mac.
-- The game is a plain web page: `web/index.html` (screens), `web/css/style.css`, and **13 ordered scripts in `web/js/`** sharing one global scope (no build step, Prettier-formatted). **Read `ARCHITECTURE.md` for the file map and how to add things.** Any new file must also go in `web/sw.js` `FILES`.
+- The game is a plain web page: `web/index.html` (screens), `web/css/style.css`, and **15 ordered scripts in `web/js/`** sharing one global scope (no build step, Prettier-formatted). **Read `ARCHITECTURE.md` for the file map and how to add things.** Any new file must also go in `web/sw.js` `FILES`.
 - iOS shell: `Sources/SapperApp.swift` (SwiftUI + WKWebView, haptics + share-sheet bridge), `project.yml` (XcodeGen). It builds, but has never been run on a device. Jonathan uses the web version.
 
 ## How to work with Jonathan on this
@@ -84,10 +84,10 @@ Set `localStorage.sapper.tut='1'` first so the tutorial doesn't block attacks. S
 - **Shell targeting**: shells only land over the player's works (`columnWeights`). Hits on soil leave a 20% smaller hole: 40% stays ground, 40% becomes loose soil (some thrown up), 20% vanishes.
 - **Trench War** (menu button):
   - Multiplayer for 2–4 phones. PeerJS/WebRTC (`web/peerjs.min.js`, public 0.peerjs.com broker); the host's peer id is `sapper-war-<CODE>` and the host relays.
-  - Each phone runs its own bunker on the same seed. Phones exchange `status` (1 s), a `snap` (run-length-encoded cells plus entities, every 0.5 s), `attack`, and `dead`.
+  - Each phone runs its own bunker on the same seed. Phones exchange `status` (1 s), a `snap` (changed rows of cells plus entities; 6 a second while someone is watching your page, otherwise 1), `attack` (acknowledged, re-sent until it is, never fired twice; waits if the target is paused) and `dead`. A phone that loses signal shows NO SIGNAL, reconnects by itself as the same player, and is only counted out after 60 s away.
   - Tabs, or swiping on a rival page (an edge swipe on your own page), move between bunkers. A rival page zooms onto their generators with an attack tray: BARRAGE 60, RAID 80, TUNNEL 90, HEAVY 130, DRILL BOMB 150 (lands within ~12 cells of a generator, burrows to roughly its depth ±6 rows, explodes; concrete, buildings and hatches set it off early), METEOR 220. The war-only upgrade **War Footing** (100/220/400) makes your attacks bigger (more shells, larger blasts, more raiders and tunnellers); the level travels with each attack. Tabs and the attack tray react on `pointerdown` and are updated in place, never rebuilt.
   - There are **no AI attacks** in a war; the only attacks are ones players send. The attack tray reacts on `pointerdown`, because iOS doesn't fire delegated clicks on plain divs. Last generator standing wins; a fallen player can "Watch the others".
-  - Test with `tests/trench-war.js` (serve `web/` on :8799 first; headless pauses background tabs, so the test ticks them by hand). Code is in the `// ---------- TRENCH WAR` section.
+  - Test with `tests/trench-war.js` (it serves `web/` itself and uses the real PeerJS server, so it needs internet; headless pauses background tabs, so the test ticks them by hand). It prints PASS/FAIL per check and ends `ALL PASSED`. Code is in the `// ---------- TRENCH WAR` section.
 - **Debug menu** is hidden from the public: open the game once with `?debug` on that phone to show it.
 - **Timing**: Jonathan doesn't want Sapper commits or publishes during work hours (weekdays ~9–18 UK). Do the work, hold the commit and publish, and schedule them for after 18:00 with `send_later`.
 - **Modes**: Boot Camp tutorial (runs automatically the first time, skippable), Daily Challenge (seeded map + attack order, per-day best), Debug menu (Pause → Debug: fire any event, +gold, god mode, etc.).
@@ -96,6 +96,14 @@ Set `localStorage.sapper.tut='1'` first so the tutorial doesn't block attacks. S
   - Game over builds an **animated 720×900 GIF**: the last ~6 s at 8 fps, cell-snapped, palette taken from the replay. It's shared on its own via the share sheet, with the caption copied to the clipboard.
 - **UI hints**: the "DRILL ◆10" and "TAP ⚡" labels hide for good once used (`localStorage sapper.learned`).
 - **Look**: dark gritty WW1, with rooms as Vietnam-style dug-out chambers (bare dark earth behind). Pixel art with lighting: lamps, helmet lamps, fire, flares. Depth darkens with a floor at 0.34 ambient, plus a green Glow tint deep down.
+
+## Added 26 Dec 2026 (Jonathan asked for better graphics, real gameplay loops and less janky multiplayer; he has NOT played these yet — expect feedback)
+- **WebGL renderer** (`web/js/gfx.js`, see ARCHITECTURE "Drawing a frame"): textured materials at 4×4 texels a cell, flood-fill lighting (lamps, helmet lamps, fire, blasts, sky light down shafts), animated sky with distant gun flashes, bloom, blast shockwaves, depth strata colours. Falls back to the old canvas renderer without WebGL2; `?nogl` forces the fallback. He asked for "Three.js"-style graphics; raw WebGL was used instead (no library to load or cache). A true 3D look was not attempted.
+- **Buried finds** (`deep.js`, seeded by the map): supply crates (◆ per cell), duds (dig out for ◆30; a blast sets them off), and five **relics**, one per band of depth. A relic opens a choose-1-of-3 **boon** (`PERKS`) that lasts the game.
+- **Enemy batteries**: four gun pits at the map edges (two a side; ⚑ counter under the minimap, tap it to look). Break through the wall with a miner nearby and a 4 s charge blows it: gold, a 35 s ceasefire, and intensity −0.3 for the rest of the game. **All four = victory** (score +5000 plus a speed bonus). Not in Trench War.
+- **Depth milestones** every 50 rows (banner + gold) and **rank** (lifetime score → `sapper.xp`; each rank adds ◆10 starting gold in normal games, max ◆80).
+- Score now also counts relics ×200, batteries ×500, depth ×3.
+- **Trench War rework** (`multiplayer.js`): auto-reconnect as the same player, heartbeat with NO SIGNAL / out after 60 s, attacks acknowledged and re-sent (and queued while the target is paused), row-delta snapshots at 6/s for a watched bunker, interpolated rival view, lobby errors that recover. All phones need the same build.
 
 ## Feedback history (keep honouring it)
 - Digging was too fiddly: marking plus miners replaced finger digging. Miners were too squat, then too few (raised 3 → 6).

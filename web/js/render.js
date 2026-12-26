@@ -5,8 +5,34 @@
 
 // ---------- camera
 const cam = { x: 0, y: 0, vx: 0, vy: 0, zoom: 1 };
-const cv = document.getElementById('c'),
-  ctx = cv.getContext('2d');
+const cv = document.getElementById('c');
+let ctx = cv.getContext('2d'); // gfx.js points this at its entity canvas while the lit sprites are drawn
+// world-space text, queued while sprites are drawn and painted afterwards on the top canvas so it stays crisp and unlit
+const labels = [];
+function wlabel(t, x, y, col, cells, minPx, shadow) {
+  if (t) labels.push([t, x, y, col, cells, minPx, shadow]);
+}
+function flushLabels(s) {
+  ctx.textAlign = 'center';
+  for (const l of labels) {
+    ctx.font = `bold ${Math.round(Math.max(l[5] * dpr, s * l[4]))}px ui-monospace,Menlo,monospace`;
+    if (l[6]) {
+      ctx.fillStyle = '#000a';
+      ctx.fillText(l[0], l[1] * s + 1, l[2] * s + 1);
+    }
+    ctx.fillStyle = l[3];
+    ctx.fillText(l[0], l[1] * s, l[2] * s);
+  }
+  labels.length = 0;
+}
+// a picture of the whole screen (world + overlays), for the share card
+function grabScreen(c2) {
+  if (gfx.ok) {
+    render();
+    c2.drawImage(gfx.canvas, 0, 0);
+  }
+  c2.drawImage(cv, 0, 0);
+}
 let dpr = 1,
   scale = 4,
   trayPx = 0;
@@ -64,6 +90,20 @@ function render() {
   renderWorld();
 }
 function renderWorld() {
+  if (gfx.ok) {
+    const s = scale;
+    gfx.render();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.save();
+    ctx.translate(-cam.x * s, -cam.y * s);
+    drawOverlays(s);
+    flushLabels(s);
+    ctx.restore();
+    drawOverlayUI(s);
+    if (!capThis) drawLoupe();
+    return;
+  }
   const s = scale,
     rows = Math.ceil(cv.height / s) + 2;
   if (!img || img.height !== rows) {
@@ -273,6 +313,8 @@ function renderWorld() {
   ctx.save();
   ctx.translate(sx - cam.x * s, sy - cam.y * s);
   drawEntities(s);
+  drawOverlays(s);
+  flushLabels(s);
   ctx.restore();
   drawOverlayUI(s);
   if (!capThis) drawLoupe();
@@ -283,6 +325,10 @@ function px(x, y, w, h, c) {
 }
 // dug-earth back wall, a shade darker than the tunnels: rooms are just widened bits of the tunnel system
 function earthWall(x0, y0, w, h, hurt) {
+  if (gfx.ok) {
+    if (hurt) px(x0, y0, w, h, 'rgba(200,40,20,.3)'); // the shader paints the dug-out wall itself
+    return;
+  }
   for (let y = y0; y < y0 + h; y++)
     for (let x = x0; x < x0 + w; x++) {
       const v = inB(x, y) ? sh[y * W + x] & 7 : 3,
@@ -294,6 +340,7 @@ function earthWall(x0, y0, w, h, hurt) {
     }
 }
 function drawEntities(s) {
+  drawDeep();
   // generators: a timber-framed engine room with the dynamo inside
   for (const gn of gens) {
     const { x, y, w, h } = gn,
@@ -341,21 +388,16 @@ function drawEntities(s) {
     px(x + 11, y + 3, 1.2, h - 4, '#4a4a50');
     px(x + 11.2, y + 2.4, 0.8, 0.6, '#c8a040'); // fuel drum
     px(x + w - 3, y - 3, 1, 4, '#3a3630'); // exhaust up through the beam
-    if (state === 'play' && !capThis) {
-      ctx.textAlign = 'center';
-      ctx.font = `bold ${Math.round(Math.max(14 * dpr, s * 3))}px ui-monospace,Menlo,monospace`;
-      const t = gn.oc
-        ? `⚡ ${Math.ceil(gn.oc / 60)}s`
-        : gn.cool
-          ? `${Math.ceil(gn.cool / 60)}s`
-          : learned.oc
-            ? ''
-            : 'TAP ⚡'; // hint vanishes once you've used it
-      ctx.fillStyle = '#000a';
-      ctx.fillText(t, (x + w / 2) * s + 1, (y - 5) * s + 1);
-      ctx.fillStyle = gn.oc ? '#ffb040' : gn.cool ? '#8a8a80' : '#f0d68a';
-      ctx.fillText(t, (x + w / 2) * s, (y - 5) * s);
-    }
+    if (state === 'play' && !capThis)
+      wlabel(
+        gn.oc ? `⚡ ${Math.ceil(gn.oc / 60)}s` : gn.cool ? `${Math.ceil(gn.cool / 60)}s` : learned.oc ? '' : 'TAP ⚡', // hint vanishes once you've used it
+        x + w / 2,
+        y - 5,
+        gn.oc ? '#ffb040' : gn.cool ? '#8a8a80' : '#f0d68a',
+        3,
+        14,
+        true
+      );
     if (state !== 'over' && tick % 9 === 0)
       particles.push({ x: x + w - 2.5, y: y - 3, vx: 0.02, vy: -0.06, life: 120, max: 120, k: 'smoke' });
     if (gn.hit > 0) gn.hit--;
@@ -378,8 +420,8 @@ function drawEntities(s) {
       }
       px(x + 8, fl - 1, 2, 1, '#4a4a50');
       const crew = diggers.filter(d => d.hut === r).length;
-      for (let k = 0; k < DIGGERS_PER_HUT; k++)
-        px(x + 8 + k * 1.1, y + 1.4, 0.7, 0.7, k < crew ? '#9fd07a' : '#5a2a20');
+      for (let k = 0; k < crewSize(); k++)
+        px(x + 8 + (k % 6) * 1.1, y + 1.4 + ((k / 6) | 0) * 0.9, 0.7, 0.7, k < crew ? '#9fd07a' : '#5a2a20');
       continue;
     }
     if (!r.people)
@@ -455,43 +497,6 @@ function drawEntities(s) {
       }
     }
   }
-  // construction sites: scaffold outline, hatched plan and a progress bar
-  for (const st of sites) {
-    for (const c of st.cells) {
-      ctx.fillStyle = (c[0] + c[1]) & 1 ? 'rgba(230,190,90,.30)' : 'rgba(230,190,90,.16)';
-      ctx.fillRect(c[0] * s, c[1] * s, s, s);
-    }
-    ctx.strokeStyle = '#e6bf4acc';
-    ctx.lineWidth = Math.max(1, dpr);
-    ctx.setLineDash([s, s]);
-    ctx.strokeRect(st.x0 * s, st.y0 * s, (st.x1 - st.x0 + 1) * s, (st.y1 - st.y0 + 1) * s);
-    ctx.setLineDash([]);
-    const f = Math.min(1, st.work / st.need);
-    px(st.x0, st.y0 - 1.6, st.x1 - st.x0 + 1, 0.8, '#1a1410');
-    px(st.x0, st.y0 - 1.6, (st.x1 - st.x0 + 1) * f, 0.8, st.clear ? '#9fd07a' : '#e6bf4a');
-    if (!st.clear && state === 'play' && !capThis) {
-      ctx.font = `bold ${Math.round(Math.max(11 * dpr, s * 2.2))}px ui-monospace,Menlo,monospace`;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#e6bf4a';
-      ctx.fillText('DIGGING OUT', ((st.x0 + st.x1 + 1) / 2) * s, (st.y0 - 2.4) * s);
-    }
-  }
-  // ghost for a room waiting to be placed
-  if (roomPending && roomGhost) {
-    const st = stampFor(roomPending, roomGhost.x, roomGhost.y, true);
-    for (const c of st.cells) {
-      ctx.fillStyle = st.ok ? 'rgba(120,220,120,.55)' : 'rgba(220,80,60,.55)';
-      ctx.fillRect(c[0] * s, c[1] * s, s, s);
-    }
-    if (roomPending === 'gen' && st.cells.length) genLabel(st.cells[0], s);
-    if (st.snapped && st.cells.length) {
-      ctx.strokeStyle = '#9fd07a';
-      ctx.lineWidth = Math.max(1, dpr);
-      const c0 = st.cells[0],
-        c1 = st.cells[st.cells.length - 1];
-      ctx.strokeRect(c0[0] * s, c0[1] * s, (c1[0] - c0[0] + 1) * s, (c1[1] - c0[1] + 1) * s);
-    }
-  }
   // miners: slim figures in tin hats, about five cells tall
   for (const d of diggers)
     if (d.down && !d.carried && !d.healing) {
@@ -558,21 +563,22 @@ function drawEntities(s) {
       px(dr.x + dr.w - 0.5, dr.y - 1.5, 0.5, 2, '#7a7e84');
     }
   // drills: rig, spinning bit, status
-  ctx.textAlign = 'center';
   for (const d of drills) {
     px(d.x + 1, d.y - 3, 1, 3, '#3a3c40');
     px(d.x + DRILL_W - 2, d.y - 3, 1, 3, '#3a3c40');
     px(d.x, d.y - 3, DRILL_W, 1, '#5a5c60');
     const sp = d.rem ? ((d.spin || 0) >> 1) & 1 : 0;
     for (let c = 0; c < DRILL_W; c += 2) px(d.x + c + sp, d.y + 4, 1, 1, '#c9cdd2');
-    if (state === 'play' && !capThis) {
-      ctx.font = `bold ${Math.round(Math.max(14 * dpr, s * 3))}px ui-monospace,Menlo,monospace`;
-      ctx.fillStyle = '#000a';
-      const t = d.rem ? `▼${d.rem}` : learned.drill ? '' : `DRILL ◆${DRILL_COST}`;
-      ctx.fillText(t, (d.x + DRILL_W / 2) * s + 1, (d.y - 4) * s + 1);
-      ctx.fillStyle = d.rem ? '#9fd07a' : '#f0d68a';
-      ctx.fillText(t, (d.x + DRILL_W / 2) * s, (d.y - 4) * s);
-    }
+    if (state === 'play' && !capThis)
+      wlabel(
+        d.rem ? `▼${d.rem}` : learned.drill ? '' : `DRILL ◆${DRILL_COST}`,
+        d.x + DRILL_W / 2,
+        d.y - 4,
+        d.rem ? '#9fd07a' : '#f0d68a',
+        3,
+        14,
+        true
+      );
   }
   for (const p of pumps) {
     px(p.x + 1, p.y, 2, 3, '#2a3440');
@@ -657,6 +663,46 @@ function drawEntities(s) {
   for (const f of flares) {
     px(f.x, f.y, 1, 1, '#fff6d0');
   }
+}
+// plans, ghosts and floating numbers: drawn over the lit world, never darkened by it
+function drawOverlays(s) {
+  // construction sites: scaffold outline, hatched plan and a progress bar
+  for (const st of sites) {
+    for (const c of st.cells) {
+      ctx.fillStyle = (c[0] + c[1]) & 1 ? 'rgba(230,190,90,.30)' : 'rgba(230,190,90,.16)';
+      ctx.fillRect(c[0] * s, c[1] * s, s, s);
+    }
+    ctx.strokeStyle = '#e6bf4acc';
+    ctx.lineWidth = Math.max(1, dpr);
+    ctx.setLineDash([s, s]);
+    ctx.strokeRect(st.x0 * s, st.y0 * s, (st.x1 - st.x0 + 1) * s, (st.y1 - st.y0 + 1) * s);
+    ctx.setLineDash([]);
+    const f = Math.min(1, st.work / st.need);
+    px(st.x0, st.y0 - 1.6, st.x1 - st.x0 + 1, 0.8, '#1a1410');
+    px(st.x0, st.y0 - 1.6, (st.x1 - st.x0 + 1) * f, 0.8, st.clear ? '#9fd07a' : '#e6bf4a');
+    if (!st.clear && state === 'play' && !capThis) {
+      ctx.font = `bold ${Math.round(Math.max(11 * dpr, s * 2.2))}px ui-monospace,Menlo,monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#e6bf4a';
+      ctx.fillText('DIGGING OUT', ((st.x0 + st.x1 + 1) / 2) * s, (st.y0 - 2.4) * s);
+    }
+  }
+  // ghost for a room waiting to be placed
+  if (roomPending && roomGhost) {
+    const st = stampFor(roomPending, roomGhost.x, roomGhost.y, true);
+    for (const c of st.cells) {
+      ctx.fillStyle = st.ok ? 'rgba(120,220,120,.55)' : 'rgba(220,80,60,.55)';
+      ctx.fillRect(c[0] * s, c[1] * s, s, s);
+    }
+    if (roomPending === 'gen' && st.cells.length) genLabel(st.cells[0], s);
+    if (st.snapped && st.cells.length) {
+      ctx.strokeStyle = '#9fd07a';
+      ctx.lineWidth = Math.max(1, dpr);
+      const c0 = st.cells[0],
+        c1 = st.cells[st.cells.length - 1];
+      ctx.strokeRect(c0[0] * s, c0[1] * s, (c1[0] - c0[0] + 1) * s, (c1[1] - c0[1] + 1) * s);
+    }
+  }
   ctx.font = `bold ${Math.round(Math.max(14 * dpr, scale * 3.5))}px ui-monospace,Menlo,monospace`;
   ctx.textAlign = 'center';
   if (!capThis)
@@ -734,6 +780,7 @@ function drawLoupe() {
   ctx.arc(cx, cy, R, 0, 6.29);
   ctx.clip();
   ctx.imageSmoothingEnabled = false;
+  if (gfx.ok) ctx.drawImage(gfx.canvas, fx - src / 2, fy - src / 2, src, src, cx - R, cy - R, 2 * R, 2 * R);
   ctx.drawImage(cv, fx - src / 2, fy - src / 2, src, src, cx - R, cy - R, 2 * R, 2 * R);
   ctx.restore();
   ctx.strokeStyle = '#c8a24a';
@@ -819,6 +866,12 @@ function renderMini() {
   for (const gn of gens) mctx.fillRect(gn.x / 4, gn.y / 4, gn.w / 4, 2);
   mctx.fillStyle = '#6ff';
   for (const d of drills) mctx.fillRect(d.x / 4, d.y / 4, 2, 2);
+  mctx.fillStyle = '#7ff';
+  for (const r of relics) mctx.fillRect((r.x / 4) | 0, (r.y / 4) | 0, 1, 1);
+  if ((tick >> 5) & 1) {
+    mctx.fillStyle = '#f43';
+    for (const b of batteries) if (!b.done) mctx.fillRect(b.side < 0 ? 0 : W / 4 - 3, (b.y / 4 - 1) | 0, 3, 2);
+  }
   mctx.fillStyle = '#ff4';
   for (const s of soldiers) mctx.fillRect((s.x / 4) | 0, (s.y / 4 - 1) | 0, 1, 1);
   mctx.strokeStyle = '#e8d6a0';

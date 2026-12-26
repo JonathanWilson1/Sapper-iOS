@@ -437,6 +437,7 @@ function explode(x, y, r, opt = {}) {
         continue;
       }
       if (e > HARD[t]) {
+        if (t === DUD) dudHit(cx, cy);
         if (
           (t === SOIL || t === GRASS || t === SAND || t === RUBBLE || t === ROCK) &&
           rand() < 0.1 &&

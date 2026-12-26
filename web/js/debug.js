@@ -23,6 +23,8 @@ const DEBUG = [
       sh.pen = 80;
     },
   ],
+  ['RELIC BOON', () => offerPerk()],
+  ['BLOW A BATTERY', () => { const b = batteries.find(b => !b.done); if (b) blowBattery(b); }],
   ['1 TUNNELLER', () => spawnTunneller(rand() < 0.5 ? -1 : 1)],
   [
     '5 RAIDERS',
@@ -132,7 +134,7 @@ function toMenu() {
     location.reload();
     return;
   }
-  ['over', 'pause', 'help', 'hud', 'tray', 'mini', 'tut', 'upg', 'roomsScr', 'debugScr'].forEach(s =>
+  ['over', 'pause', 'help', 'hud', 'tray', 'mini', 'tut', 'upg', 'roomsScr', 'debugScr', 'perkScr'].forEach(s =>
     show(s, false)
   );
   show('menu', true);
@@ -144,6 +146,7 @@ function updateBest() {
   const b = game.best,
     bs = +(localStorage.getItem('sapper.bestScore') || 0);
   $('bestStat').textContent = b ? `BEST SCORE ${bs.toLocaleString()} · HELD ${fmtT(b)}` : '';
+  $('rankStat').textContent = rankLine();
   const ds = +(localStorage.getItem('sapper.daily.' + todayKey()) || 0);
   $('dailyStat').textContent =
     `TODAY (${todayLabel()}): ` + (ds ? `BEST ${ds.toLocaleString()}` : 'NOT PLAYED YET');
@@ -229,6 +232,17 @@ $('roomClose').onclick = () => {
   last = performance.now();
 };
 $('dailyBtn').onclick = () => startGame({ daily: true });
+$('perkList').addEventListener('click', e => {
+  const b = e.target.closest('button[data-perk]');
+  if (b) takePerk(b.dataset.perk);
+});
+$('objStat').addEventListener('pointerdown', () => {
+  const b = nearestBattery(); // look at the nearest battery still standing
+  if (!b || state !== 'play') return;
+  cam.x = b.x + b.w / 2 - cv.width / scale / 2;
+  cam.y = b.y - viewRows() * 0.4;
+  clampCam();
+});
 $('upgList').addEventListener('click', e => {
   const b = e.target.closest('button[data-up]');
   if (b) buyUpgrade(b.dataset.up);
