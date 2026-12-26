@@ -607,6 +607,18 @@ function netAllow(p, key, cap, perSec, now) {
   b.n--;
   return true;
 }
+// A mine is free, so the sender's word can't be taken for it: each rival has only as many as there are saps on the map.
+// `seen` holds the attack numbers already let through for one target, so a re-send isn't counted twice.
+const MINES_EACH = 2;
+function mineAllow(p, key, to, n) {
+  const all = p[key] || (p[key] = {}),
+    id = String(to).slice(0, 64),
+    seen = all[id] || (all[id] = []);
+  if (seen.includes(n)) return true;
+  if (!n || seen.length >= MINES_EACH) return false;
+  seen.push(n);
+  return true;
+}
 // remember the last 64 attack tags from a sender (to ignore repeats) without growing for ever
 function atkMark(p, tag) {
   if (!p.atkSeen) p.atkSeen = new Set();
@@ -651,6 +663,9 @@ function onNetMsg(m, conn) {
       const pf = net.players[m.from];
       if (m.t === 'snap' && !netAllow(pf, 'snapLim', SNAP_BURST, 12, now)) return;
       if (m.t === 'attack' && (!ATTACKS.some(a => a.id === m.kind) || !netAllow(pf, 'relayLim', 4, 1, now)))
+        return;
+      // nobody gets more mines passed on than there are saps to blow (aimed at the host: counted where it lands)
+      if (m.t === 'attack' && m.kind === 'mine' && m.to !== net.myId && !mineAllow(pf, 'mineRelay', m.to, Number(m.n) | 0))
         return;
       // relay: replies go only to the player they're for, everything else to everyone
       if ((m.t === 'ack' || m.t === 'need') && m.to !== '*') {
@@ -800,6 +815,8 @@ function onNetMsg(m, conn) {
         (net.inbox.length >= INBOX_ALL || net.inbox.filter(q => q.id === m.from).length >= INBOX_EACH)
       )
         break;
+      // a mine beyond the saps this sender could have blown: dropped, never acknowledged
+      if (a.id === 'mine' && !mineAllow(p, 'mineGot', net.myId, n)) break;
       if (n) atkMark(p, tag);
       ack();
       if (live) {
@@ -850,6 +867,7 @@ function beginWar(seed) {
   net.snapTick = -1e9;
   net.pending = [];
   net.inbox = [];
+  for (const id of Object.keys(net.players)) net.players[id].mineGot = net.players[id].mineRelay = null;
   net.order = [net.myId, ...Object.keys(net.players).filter(id => id !== net.myId)];
   show('warScr', false);
   startGame({ war: true, seed });
